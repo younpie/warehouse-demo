@@ -1,5 +1,8 @@
 extends Node3D
 
+const WALK_SPEED := 2.0
+const BACK_SPEED := 1.4
+const CROUCH_SPEED := 1.0
 const Palette = preload("res://warehouse_palette.gd")
 const MODULES := ["Hood","RespiratorMask","VisorModule","FilterL","FilterR","HelmetLight","CommunicationsSocket",
 	"UpperSuit","UpperSleeveL","UpperSleeveR","ArmGuardL","ArmGuardR","GloveL","GloveR","WaistBelt","LowerSuit",
@@ -65,7 +68,7 @@ func set_look(pitch: float, yaw := 0.0) -> void:
 	_look = Vector2(clampf(pitch, -0.87, 0.80), clampf(yaw, -1.05, 1.05))
 
 
-func set_motion(speed: float, sprinting: bool, crouched: bool, grounded: bool, vertical_speed := 0.0) -> void:
+func set_motion(speed: float, sprinting: bool, crouched: bool, grounded: bool, vertical_speed := 0.0, backward := false) -> void:
 	if ragdoll.is_simulating_physics():
 		return
 	if not grounded:
@@ -78,12 +81,14 @@ func set_motion(speed: float, sprinting: bool, crouched: bool, grounded: bool, v
 		_motion = &"land"
 	elif _motion == &"land" and animator.current_animation == &"land" and animator.is_playing() and (speed <= 0.12 or animator.current_animation_position < 0.065):
 		return
+	elif backward and speed > 0.12:
+		_motion = &"crouch_back" if crouched else &"backstep"
 	elif crouched:
 		_motion = &"crouch_walk" if speed > 0.12 else &"crouch"
 	elif _carrying:
 		_motion = &"carry_walk" if speed > 0.12 else &"carry"
 	elif speed > 0.12:
-		_motion = &"run" if sprinting or speed > 3.65 else &"walk"
+		_motion = &"run" if sprinting or speed > WALK_SPEED+0.1 else &"walk"
 	else:
 		_motion = &"idle"
 	if Time.get_ticks_msec() >= _action_until and animator.current_animation != _motion and not (_motion in [&"jump",&"jump_right"] and animator.assigned_animation == _motion):
@@ -94,8 +99,12 @@ func set_motion(speed: float, sprinting: bool, crouched: bool, grounded: bool, v
 	if animator.current_animation == &"run":
 		# The source clip was authored at 5.2 m/s. Match travel after weight penalties.
 		animator.speed_scale = clampf(speed/5.2,0.28,1.0)
+	elif animator.current_animation in [&"backstep",&"crouch_back"]:
+		var reference := CROUCH_SPEED if animator.current_animation == &"crouch_back" else BACK_SPEED
+		animator.speed_scale = clampf(speed/reference,0.1,1.0)
 	elif animator.current_animation in [&"walk",&"carry_walk",&"crouch_walk"]:
-		var nominal := 1.6 if animator.current_animation == &"crouch_walk" else 3.6
+		# Crouch clip was authored at 1.6 m/s. Scale playback to actual travel.
+		var nominal := 1.6 if animator.current_animation == &"crouch_walk" else WALK_SPEED
 		animator.speed_scale = clampf(speed/nominal,0.32,1.0)
 	else:
 		animator.speed_scale = 1.0

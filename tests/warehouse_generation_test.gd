@@ -116,7 +116,7 @@ func _check_scene(seed: int) -> void:
 	_expect(workers.size()==2, "seed %d two preview workers" % seed)
 	for worker in workers:
 		var model = worker.get_node("BioRecoveryWorker")
-		_expect(model.rig.get_bone_count()==15 and model.animator.get_animation_list().size()==13 and model.animator.has_animation("jump_right"),"worker rig and actions")
+		_expect(model.rig.get_bone_count()==15 and model.animator.get_animation_list().size()==15 and model.animator.has_animation("jump_right"),"worker rig and actions")
 		for module in model.MODULES:
 			_expect(model.rig.has_node(module),"worker module "+module)
 	_expect(not camera.get_cull_mask_value(19),"local hood is excluded from first person")

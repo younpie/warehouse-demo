@@ -7,7 +7,8 @@ const HANDS_LAYER := 18
 const STAND_HEIGHT := 1.76
 const STAND_EYE_HEIGHT := 1.59
 const CROUCH_HEIGHT := 1.41
-const SPEED := 3.6
+const SPEED := Worker.WALK_SPEED
+const CROUCH_SPEED := Worker.CROUCH_SPEED
 const RUN_SPEED := 4.5
 const JUMP_SPEED := 2.85
 const Pickup = preload("res://pickup.gd")
@@ -169,8 +170,10 @@ func refresh_item(pickup := false) -> void:
 	_refresh_hands()
 
 
-func movement_speed(crouching: bool, running: bool) -> float:
-	var base := 1.6 if crouching else (RUN_SPEED if running else SPEED)
+func movement_speed(crouching: bool, running: bool, backward := false) -> float:
+	var base := CROUCH_SPEED if crouching else (RUN_SPEED if running else SPEED)
+	if backward:
+		base = minf(base,Worker.BACK_SPEED)
 	return base*(1.0-0.45*inventory.overload())
 
 
@@ -367,8 +370,9 @@ func _physics_process(delta: float) -> void:
 		_set_crouch(Input.is_action_pressed("crouch"))
 		if is_on_floor() and not _crouched and Input.is_action_just_pressed("jump"):
 			velocity.y = jump_speed()
-	var sprinting := not _crouched and not _two_handed and Input.is_action_pressed("sprint")
-	var speed := movement_speed(_crouched,sprinting)
+	var retreat := direction.dot(transform.basis.z) > 0.01
+	var sprinting := not retreat and not _crouched and not _two_handed and Input.is_action_pressed("sprint")
+	var speed := movement_speed(_crouched,sprinting,retreat)
 	# Preserve takeoff momentum. Releasing input in flight only adds light drag.
 	var horizontal := Vector2(velocity.x,velocity.z)
 	var rate := 34.0 if direction.is_zero_approx() else 28.0
@@ -396,7 +400,9 @@ func _physics_process(delta: float) -> void:
 	# Let the gaze lead the torso on turns, preserving the camera's absolute yaw.
 	avatar.rotation.y = clampf(lerp_angle(avatar.rotation.y,0,1.0-exp(-delta*9)), -0.74, 0.74)
 	avatar.set_look(_head.rotation.x,-avatar.rotation.y)
-	avatar.set_motion(Vector2(velocity.x,velocity.z).length(),sprinting,_crouched,is_on_floor(),velocity.y)
+	var planar_speed := Vector2(velocity.x,velocity.z).length()
+	var backward := velocity.dot(global_basis.z) > planar_speed*0.5
+	avatar.set_motion(planar_speed,sprinting,_crouched,is_on_floor(),velocity.y,backward)
 	if avatar.animator.current_animation == &"jump" or avatar.animator.current_animation == &"jump_right":
 		avatar.animator.speed_scale = 3.6/jump_speed()
 	# Move hands and held items together. Keep camera and beam aim steady.

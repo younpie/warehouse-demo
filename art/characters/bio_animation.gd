@@ -7,12 +7,11 @@ static func build(rig: Skeleton3D) -> AnimationLibrary:
 		_frame(0, -0.006, _rest(-1.0)),
 		_frame(1.3, -0.006, _rest(1.0)),
 		_frame(2.6, -0.006, _rest(-1.0))])
-	_add(library, rig, "walk", 0.94, true, _gait(0.94, 23.0, 17.0, false))
 	# Blender samples are only read when rebuilding the packed character.
 	var clips: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://art/characters/source/motion.json"))
-	for title in ["run","jump","land"]:
+	for title in ["walk","backstep","crouch_back","run","jump","land"]:
 		var samples: Array = clips[title]
-		_add(library,rig,title,samples.back().time,title=="run",samples)
+		_add(library,rig,title,samples.back().time,title in ["walk","backstep","crouch_back","run"],samples)
 	# Reflect the takeoff pose across the sagittal plane for the other lead leg.
 	var mirrored: Array = clips.jump.duplicate(true)
 	for frame: Dictionary in mirrored:
@@ -30,7 +29,11 @@ static func build(rig: Skeleton3D) -> AnimationLibrary:
 		_frame(0, 0, {}), _frame(0.30, -0.23, {"Chest": Vector3(-17, 0, 0), "ThighL": Vector3(44, 0, 0), "ThighR": Vector3(44, 0, 0), "ShinL": Vector3(-90, 0, 0), "ShinR": Vector3(-90, 0, 0), "FootL":Vector3(46,0,0), "FootR":Vector3(46,0,0), "ArmL": Vector3(58, 0, -5), "ArmR": Vector3(58, 0, 5), "ForearmL": Vector3(16, 0, 0), "ForearmR": Vector3(16, 0, 0)}),
 		_frame(0.63, 0, _carry_pose())])
 	_add(library, rig, "carry", 1.5, true, [_frame(0, 0, _carry_pose()), _frame(0.75, 0.0, _carry_pose()), _frame(1.5, 0, _carry_pose())])
-	_add(library, rig, "carry_walk", 0.94, true, _gait(0.94, 19.0, 0.0, true))
+	# Keep the planted feet and reduce torso twist under load.
+	var loaded: Array = clips.walk.duplicate(true)
+	for frame: Dictionary in loaded:
+		frame.pose.Chest = Vector3(-5,0,0)
+	_add(library,rig,"carry_walk",loaded.back().time,true,loaded)
 	_add(library, rig, "throw", 0.60, false, [
 		_frame(0, 0, _carry_pose()), _frame(0.15, -0.045, {"Chest": Vector3(8, 0, 0), "ArmR": Vector3(-45, 0, 18), "ForearmR": Vector3(65, 0, 0)}),
 		_frame(0.32, 0, {"Chest": Vector3(-10, 0, 0), "ArmR": Vector3(100, 0, 8), "ForearmR": Vector3(8, 0, 0)}), _frame(0.6, 0, {})])
@@ -79,23 +82,6 @@ static func _carry_pose() -> Dictionary:
 	return pose
 
 
-static func _gait(length: float, swing: float, arm_swing: float, carrying: bool) -> Array:
-	var frames: Array = []
-	for index in 9:
-		var phase := TAU * float(index) / 8.0
-		var wave := cos(phase)
-		var pose := _carry_pose() if carrying else {"ArmL": Vector3(-wave * arm_swing, 0, -8), "ArmR": Vector3(wave * arm_swing, 0, 8)}
-		pose.ThighL = Vector3(wave * swing, 0, 0)
-		pose.ThighR = Vector3(-wave * swing, 0, 0)
-		pose.ShinL = Vector3(-maxf(0, sin(phase)) * (swing + 18.0) - 5, 0, 0)
-		pose.ShinR = Vector3(-maxf(0, -sin(phase)) * (swing + 18.0) - 5, 0, 0)
-		pose.FootL = Vector3(-wave * swing + 5, 5, 0)
-		pose.FootR = Vector3(wave * swing + 5, -5, 0)
-		pose.Chest = Vector3(-2, wave * 1.8, 0)
-		frames.append(_frame(length * float(index) / 8.0, -0.002 - (1.0-cos(deg_to_rad(swing*wave)))*0.765, pose))
-	return frames
-
-
 static func _add(library: AnimationLibrary, rig: Skeleton3D, title: String, duration: float, looping: bool, frames: Array) -> void:
 	var animation := Animation.new()
 	animation.length = duration
@@ -122,5 +108,5 @@ static func _add(library: AnimationLibrary, rig: Skeleton3D, title: String, dura
 	animation.track_set_path(position_track, NodePath("Rig:Pelvis"))
 	var rest_position := rig.get_bone_rest(rig.find_bone("Pelvis")).origin
 	for frame: Dictionary in frames:
-		animation.position_track_insert_key(position_track, frame.time, rest_position + Vector3.UP * float(frame.hip))
+		animation.position_track_insert_key(position_track, frame.time, rest_position + Vector3(frame.get("shift",0.0),float(frame.hip),0))
 	library.add_animation(title, animation)

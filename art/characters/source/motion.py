@@ -88,21 +88,88 @@ def stride(t, hip):
         x = .315-travel*t + .181*(1-math.cos(angle)) - .145*math.sin(angle)
         clearance = 0
     else:
-        a,b = next((a,b) for a,b in zip(swing,swing[1:]) if a[0]<=t<=b[0])
-        dt = b[0]-a[0]
-        u = (t-a[0])/dt
-        x,clearance,pitch = [
-            a[i]+(b[i]-a[i])*u*u*(3-2*u)
-            +dt*u*(1-u)*((1-u)*a[i+3]-u*b[i+3]) for i in (1,2,3)]
-        angle = math.radians(pitch)
+        x,clearance,pitch = hermite(swing,t)
+    phase = math.cos((t+1)*math.tau/24)
+    return (*solve_leg(x,clearance,pitch,hip),-12-35*phase,51-12*phase)
+
+
+def hermite(points,t):
+    a,b = next((a,b) for a,b in zip(points,points[1:]) if a[0]<=t<=b[0])
+    dt = b[0]-a[0]
+    u = (t-a[0])/dt
+    return [
+        a[i]+(b[i]-a[i])*u*u*(3-2*u)
+        +dt*u*(1-u)*((1-u)*a[i+3]-u*b[i+3]) for i in (1,2,3)]
+
+
+def solve_leg(x,clearance,pitch,hip):
+    angle = math.radians(pitch)
     ankle = clearance+.145*math.cos(angle)-.043*math.sin(angle)+.138*abs(math.sin(angle))
     down = .91+hip-ankle
     # Two-link leg solve. Keep a small bend even at maximum extension.
     knee = math.acos(min(.998,(x*x+down*down-.4**2-.365**2)/(2*.4*.365)))
     thigh = math.atan2(x,down)+math.atan2(.365*math.sin(knee),.4+.365*math.cos(knee))
-    phase = math.cos((t+1)*math.tau/24)
-    return (math.degrees(thigh),-math.degrees(knee),pitch+math.degrees(knee-thigh),
-            -12-35*phase, 51-12*phase)
+    return math.degrees(thigh),-math.degrees(knee),pitch+math.degrees(knee-thigh)
+
+
+# A 0.75 m step at 2 m/s. Each 18-frame step has three frames of double support.
+walk_speed = 2.0
+walk_step = walk_speed/fps
+walk_return = [
+    (21,-.400,0,-36,-.012,0,-6),
+    (24,-.381,.042,-45,.034,.016,2),
+    (28,-.105,.065,-25,.093,-.008,7),
+    (31,.157,.045,-4,.075,-.003,7),
+    (34,.326,.030,11,.022,-.016,2),
+    (36,.318,0,12,-.0417,-.01,0)]
+
+
+def walk(t, hip):
+    if t <= 21:
+        pitch = 12*max(0,1-t/4)**2-36*(max(0,t-12)/9)**2
+        angle = math.radians(pitch)
+        pivot = -.095 if pitch>0 else .181
+        x = .35-walk_step*t+pivot*(1-math.cos(angle))-.145*math.sin(angle)
+        clearance = 0
+    else:
+        x,clearance,pitch = hermite(walk_return,t)
+    thigh,shin,foot = solve_leg(x,clearance,pitch,hip)
+    phase = math.tau*t/36
+    return (thigh,shin,foot,-7-19*math.cos(phase-.16),23-8*math.cos(phase-.45))
+
+
+def walk_hip(phase):
+    return -.038-.022*math.cos(2*phase-.38)
+
+
+# Backward steps start at the toe and finish at the heel. The ankle travels
+# forward relative to the pelvis during support so the boot stays planted.
+def backstep(t, hip, low):
+    step = (1.0 if low else 1.4)/fps
+    roll = .48 if low else 1.0
+
+    def contact(f):
+        pitch = roll*(-24*max(0,1-f/7)**2+10*(max(0,f-18)/6)**2)
+        angle = math.radians(pitch)
+        pivot = -.095 if pitch>0 else .181
+        x = (f-12)*step+pivot*(1-math.cos(angle))-.145*math.sin(angle)
+        return x,pitch
+
+    if t <= 24:
+        x,pitch = contact(t)
+        clearance = 0
+    else:
+        end,heel = contact(24)
+        start,toe = contact(0)
+        x,clearance,pitch = hermite([
+            (24,end,0,heel,.018*roll,0,3*roll),
+            (27,11.2*step,.035,10*roll,-.85*step,.012,-2*roll),
+            (32,0,.054,-8*roll,-2.75*step,-.002,-5*roll),
+            (37,-9.9*step,.024,-31*roll,-.55*step,-.010,0),
+            (40,start,0,toe,.006,0,6*roll)],t)
+    swing = math.cos(math.tau*(t-2)/40)
+    arm = 6+8*swing if low else -7+15*swing
+    return (*solve_leg(x,clearance,pitch,hip),arm,25+6*swing)
 
 
 # Take-off, scissor at apex, then extend the boots in preparation for contact.
@@ -120,13 +187,13 @@ landing = [
     (10,-4,(8,-14,6,-5,18),(5,-12,7,-3,18))]
 
 
-def key(rig, frame, pitch, left, right, twist=0, lift=0):
+def key(rig, frame, pitch, left, right, twist=0, lift=0, shift=0):
     angles = {"Chest": (pitch, twist, twist*.22), "Head": (-pitch, -twist, -twist*.22)}
     for side, sign, values in [('L',-1,left),('R',1,right)]:
         thigh, shin, foot, arm, elbow = values
-        angles["Thigh"+side] = (thigh,0,sign*2)
+        angles["Thigh"+side] = (thigh,0,sign*2-math.degrees(shift/.74))
         angles["Shin"+side] = (shin,0,0)
-        angles["Foot"+side] = (foot,-sign*4,-sign*2)
+        angles["Foot"+side] = (foot,-sign*4,-sign*2+math.degrees(shift/.74))
         angles["Arm"+side] = (arm,0,sign*9)
         angles["Forearm"+side] = (elbow,0,0)
         angles["Hand"+side] = (-6,sign*58,0)
@@ -137,16 +204,29 @@ def key(rig, frame, pitch, left, right, twist=0, lift=0):
         b.rotation_quaternion = (basis @ rotation @ basis.transposed()).to_quaternion()
         b.keyframe_insert("rotation_quaternion",frame=frame)
         if b.name == "Pelvis":
-            b.location = basis @ Vector((0,lift,0))
+            b.location = basis @ Vector((shift,lift,0))
             b.keyframe_insert("location",frame=frame)
 
 
 def author(rig):
-    for title in ("run","jump","land"):
+    for title in ("walk","backstep","crouch_back","run","jump","land"):
         action = bpy.data.actions.new(title)
         action.use_fake_user = True
         rig.animation_data.action = action
-        if title == "run":
+        if title == "walk":
+            for f in range(37):
+                phase = f*math.tau/36
+                hip = walk_hip(phase)
+                key(rig,f,-4-.85*math.sin(2*phase),walk(f%36,hip),walk((f+18)%36,hip),
+                    4*math.cos(phase),hip,-.021*math.sin(phase))
+        elif title in ("backstep","crouch_back"):
+            low = title == "crouch_back"
+            for f in range(41):
+                phase = f*math.tau/40
+                hip = (-.344 if low else -.038)-.018*math.cos(2*phase)
+                key(rig,f,-15 if low else -4,backstep(f%40,hip,low),backstep((f+20)%40,hip,low),
+                    -3*math.cos(phase),hip,-.017*math.sin(phase))
+        elif title == "run":
             for i in range(25):
                 phase = i*math.tau/24
                 hip = -.093-.027*math.sin(phase*2)
@@ -162,7 +242,7 @@ def author(rig):
 
 def sample(rig):
     clips = {}
-    for name in ("run","jump","land"):
+    for name in ("walk","backstep","crouch_back","run","jump","land"):
         action = bpy.data.actions[name]
         rig.animation_data.action = action
         frames = []
@@ -174,8 +254,10 @@ def sample(rig):
                 basis = b.bone.matrix_local.to_3x3().transposed() @ axes
                 q = (basis.transposed() @ b.matrix_basis.to_3x3() @ basis).to_quaternion()
                 pose[b.name] = [round(v,6) for v in (q.x,q.y,q.z,q.w)]
-                if b.name == "Pelvis": hip = (basis.transposed() @ b.location).y
-            frames.append(dict(time=f/fps,hip=round(hip,6),pose=pose))
+                if b.name == "Pelvis": offset = basis.transposed() @ b.location
+            frames.append(dict(time=f/fps,hip=round(offset.y,6),pose=pose))
+            if name in ("walk","backstep","crouch_back"):
+                frames[-1]["shift"] = round(offset.x,6)
         clips[name] = frames
     (src/"motion.json").write_text(json.dumps(clips,separators=(',',':')),encoding='utf8')
 

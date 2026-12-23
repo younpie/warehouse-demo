@@ -65,6 +65,9 @@ func _run() -> void:
 	if graphics:
 		empty = await measure(player)
 		check(absf(empty.x-4.5)<0.05 and absf(empty.y-0.44)<0.03,"measured sprint and jump")
+	check(is_equal_approx(player.movement_speed(true,false),1.0),"unladen crouch speed")
+	check(is_equal_approx(player.movement_speed(false,true,true),1.4),"no reverse sprint")
+	check(is_equal_approx(player.movement_speed(true,false,true),1.0),"reverse crouch")
 	player.set_flashlight(true)
 	game._pick_up(small)
 	check(player._tool.visible and player.avatar._single_hand and not player.avatar._carrying,"small item and torch")

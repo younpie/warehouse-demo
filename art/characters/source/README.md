@@ -20,7 +20,7 @@ blender --background art/characters/source/Reclaimer.blend --python-exit-code 1 
 
 ## 跑步与跳跃
 
-Reclaimer_Motion.blend 包含可编辑的 run、jump、land 三个 Action，采样率为 48 fps，默认循环预览跑步。切换动作后按各段末帧 24、35、10 调整播放范围。头部在游戏中跟随视角，软管由游戏动态生成，Blender 中仅保留静态管件。角色水平位移和跳跃高度由控制器驱动。Godot 打包时镜像生成 jump_right，用于右腿领跳。跑步按 5.2 m/s 标定，每 12 帧迈一步，前 7 帧从平脚支撑过渡到脚尖蹬地。修改跑速、腿长或鞋底尺寸后需同步调整 motion.py 的 stride、运行时步频和脚尖位移测试。
+Reclaimer_Motion.blend 包含可编辑的 walk、backstep、crouch_back、run、jump、land 六个 Action，采样率为 48 fps，默认循环预览跑步。切换动作后按各段末帧 36、40、40、24、35、10 调整播放范围。头部在游戏中跟随视角，软管由游戏动态生成，Blender 中仅保留静态管件。角色水平位移和跳跃高度由控制器驱动。Godot 打包时镜像生成 jump_right，用于右腿领跳。行走按 2 m/s 标定，18 帧一步，前 21 帧脚跟过渡到脚尖。搬运时沿用行走步法，减小肩部转动。跑步按 5.2 m/s 标定，每 12 帧迈一步，前 7 帧从平脚支撑过渡到脚尖蹬地。修改跑速、腿长或鞋底尺寸后需同步调整 motion.py 的 stride、运行时步频和脚尖位移测试。
 
 重新生成动作工程时运行第一行。手工编辑动作后只运行第二行导出，避免覆盖手工关键帧。最后两行负责重新打包和测试。
 

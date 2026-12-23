@@ -67,7 +67,7 @@ func _run() -> void:
 	for name in ["HoodCloth","DarkGreenGlass","BootShaft","StormCape","SealedCollar","PaddedJacket","Sleeve","GlovePalm","BaggyThigh","BaggyShin","FlexibleBreathingHose"]:
 		_check_surface(model.find_child(name,true,false))
 	var worst := 0.0
-	for clip in ["idle","walk","run","crouch","crouch_walk","carry","carry_walk","pickup","land"]:
+	for clip in ["idle","walk","backstep","crouch_back","run","crouch","crouch_walk","carry","carry_walk","pickup","land"]:
 		model.animator.play(clip)
 		model._motion = clip
 		var duration := model.animator.get_animation(clip).length
@@ -85,6 +85,37 @@ func _run() -> void:
 			else:
 				worst = maxf(worst,absf(low))
 	_check(worst < 0.012,"sole height error")
+	# At each contact, the supporting boot travels back as fast as the player advances.
+	var slip := 0.0
+	for clip in ["walk","carry_walk"]:
+		model.animator.play(clip,0.0)
+		model.animator.advance(0)
+		for side in ["L","R"]:
+			var foot := model.rig.find_bone("Foot"+side)
+			for f in 22:
+				var frame := (f+(18 if side=="R" else 0))%36
+				model.animator.seek(frame/48.0,true)
+				var heel_or_toe := 0.095 if f<4 else -0.181
+				var contact := model.rig.get_bone_global_pose(foot)*Vector3(0,-0.145,heel_or_toe)
+				slip = maxf(slip,absf(contact.z+0.35-heel_or_toe-Worker.WALK_SPEED*f/48.0))
+	print("WALK_CONTACT_ERROR_M ",slip)
+	_check(slip<0.012,"walking support foot slides")
+	var reverse_slip := 0.0
+	for low in [false,true]:
+		var speed := Worker.CROUCH_SPEED if low else Worker.BACK_SPEED
+		model.set_motion(speed,false,low,true,0.0,true)
+		_check(model.animator.current_animation==("crouch_back" if low else "backstep"),"reverse state")
+		model.animator.advance(0.2)
+		for side in ["L","R"]:
+			var foot := model.rig.find_bone("Foot"+side)
+			for f in 25:
+				var frame := (f+(20 if side=="R" else 0))%40
+				model.animator.seek(frame/48.0,true)
+				var pivot := -0.181 if f<=18 else 0.095
+				var point := model.rig.get_bone_global_pose(foot)*Vector3(0,-0.145,pivot)
+				reverse_slip = maxf(reverse_slip,absf(point.z-pivot+(f-12)*speed/48.0))
+	print("BACK_CONTACT_ERROR_M ",reverse_slip)
+	_check(reverse_slip<0.012,"backward support foot slides")
 	model.set_motion(5.2,true,false,true)
 	model.animator.advance(0.15) # Finish the transition from the previous test clip.
 	model.animator.seek(0.0,true)
