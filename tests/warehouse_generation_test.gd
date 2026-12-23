@@ -44,16 +44,18 @@ func _check_layout(layout: Layout) -> void:
 	var description := "seed %d" % layout.seed_value
 	var room_count := layout.rooms.size()
 	var edge_count := layout.east_doors.size() + layout.south_doors.size()
-	_expect(room_count >= 26 and room_count <= 29, description + " room count")
+	_expect(room_count >= 56 and room_count <= 65, description + " room count")
 	var distances := layout.distances_from(Vector2i.ZERO)
 	_expect(distances.size() == room_count, description + " all rooms reachable")
-	_expect(edge_count >= room_count + 4, description + " at least five alternate routes")
+	_expect(edge_count >= room_count + 8, description + " at least nine independent loops")
 	_expect(not layout.south_doors.has(Vector2i.UP), description + " depot north wall reserved")
 
 	var unique_names := {}
 	var irregular_count := 0
 	var turning_count := 0
 	for cell: Vector2i in layout.rooms:
+		_expect(not layout.recipe(cell).is_empty() and layout.rooms[cell].length() > 2, description + " named room and valid recipe")
+		_expect(Rect2i(Layout.MAP_ORIGIN,Vector2i(11,8)).has_point(cell),description + " inside monitor plan")
 		unique_names[layout.code(cell)] = true
 		var outline := layout.room_outline(cell)
 		if layout.profiles[cell] == Layout.Profile.CORRIDOR and outline.size() > 6:
@@ -80,7 +82,7 @@ func _check_layout(layout: Layout) -> void:
 	_expect(layout.objective_rooms.size() == 2, description + " two target rooms")
 	_expect(layout.objective_rooms[0].x >= 2 and layout.objective_rooms[1].x <= -2, description + " separate wings")
 	for cell in layout.objective_rooms:
-		_expect(distances.get(cell, 0) >= 4, description + " target away from depot")
+		_expect(distances.get(cell, 0) >= 10, description + " target deep in annex")
 		_expect(layout.objective_offsets.has(cell), description + " target has a placement")
 
 	_expect(layout.camera_rooms.size() == Layout.CAMERA_COUNT, description + " six cameras")
@@ -92,7 +94,7 @@ func _check_layout(layout: Layout) -> void:
 
 
 func _fingerprint(layout: Layout) -> String:
-	return str([layout.rooms, layout.east_doors, layout.south_doors, layout.profiles,
+	return str([layout.rooms, layout._recipes, layout.east_doors, layout.south_doors, layout.profiles,
 		layout.corner_cuts, layout.objective_rooms, layout.objective_offsets,
 		layout.camera_rooms, layout.camera_offsets])
 
@@ -250,6 +252,9 @@ func _check_art(game: Node, world: Node3D, player: CharacterBody3D) -> void:
 					instance_batches += 1
 				elif detail is CPUParticles3D:
 					dust_count += 1
+					_expect(detail.mesh is QuadMesh and detail.color_ramp != null,"soft fading airborne dust")
+					_expect((detail.layers & player.near_visibility.light_cull_mask)==0,"blackout fill excludes dust")
+					_expect((detail.layers & player.flashlight.light_cull_mask)!=0,"torch illuminates dust")
 	_expect(room_batches == layout.rooms.size(), "one local decoration chunk per room")
 	_expect(mesh_batches < room_batches * 20, "decorative geometry stays grouped into material batches")
 	var placed: Dictionary = art.get("placed_models")
@@ -275,7 +280,7 @@ func _check_art(game: Node, world: Node3D, player: CharacterBody3D) -> void:
 			game.call("_interact")
 			_expect(container.get_meta("searched", false), "container search records state")
 			break
-	_expect(dust_count > 0 and dust_count <= 10, "bounded atmospheric particle emitters")
+	_expect(dust_count > 0 and dust_count <= 11, "bounded atmospheric particle emitters")
 	for material: StandardMaterial3D in [palette.concrete, palette.floor, palette.enamel, palette.steel, palette.rust, palette.wood, palette.rubber]:
 		_expect(material.albedo_texture != null and material.albedo_texture.get_width() == 256, "original low-res palette loaded")
 		_expect(material.normal_enabled and material.normal_texture != null and material.roughness_texture != null, "surface texture channels loaded")

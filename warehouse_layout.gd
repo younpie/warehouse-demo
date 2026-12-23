@@ -1,7 +1,14 @@
 extends RefCounted
 
 const ROOM_SIZE := 8.0
-const MAP_ORIGIN := Vector2i(-3, -4)
+const MAP_ORIGIN := Vector2i(-5, -7)
+const ANNEX_MIN := 30
+const ANNEX_MAX := 36
+const TARGET_DEPTH := 10
+# Reuse existing furnishing recipes independently of the door signs.
+const ANNEX_TYPES := ["W3","C2","N2","E3","C5","N3","W1","W4","A3","A5",
+	"C1","C7","C3","B1","E1","N4","A2","C6"]
+var _recipes: Dictionary[Vector2i,String] = {}
 const WIDE_OPENING := 3.9
 const CAMERA_COUNT := 6
 const NORMAL_WIDTHS := [1.56, 1.65, 1.75, 1.84]
@@ -58,6 +65,7 @@ func _init(generation_seed: int = -1) -> void:
 	_generate_footprint()
 	_assign_rooms()
 	_connect_rooms()
+	_extend_facility()
 	_place_objectives()
 	_assign_profiles()
 	_place_cameras()
@@ -198,6 +206,95 @@ func _connect_rooms() -> void:
 		_set_width(freight_edges[index], FREIGHT_WIDTHS[_rng.randi_range(0, FREIGHT_WIDTHS.size() - 1)])
 
 
+func _extend_facility() -> void:
+	# The two guaranteed northern entrances and a connected band keep both
+	# wings accessible even when the old warehouse has missing corner cells.
+	var annex: Array[Vector2i] = []
+	for x in range(-4,5):
+		annex.append(Vector2i(x,-6))
+	for side in [-1,1]:
+		annex.append(Vector2i(side*2,-5))
+		annex.append(Vector2i(side*4,-7))
+	var count := _rng.randi_range(ANNEX_MIN,ANNEX_MAX)
+	while annex.size() < count:
+		var frontier: Array[Vector2i] = []
+		for cell in annex:
+			for direction in DIRECTIONS:
+				var next := cell+direction
+				if absi(next.x)>5 or next.y < -7 or next.y > -2:
+					continue
+				if next.y >= -4 and absi(next.x) <= 3:
+					continue
+				if not annex.has(next) and not frontier.has(next):
+					frontier.append(next)
+		annex.append(frontier[_rng.randi_range(0,frontier.size()-1)])
+
+	# Assign distinct labels within each sector, even for repeated room types.
+	var types := ANNEX_TYPES.duplicate()
+	_shuffle_in_place(types)
+	var serial := {"D":0,"F":0,"H":0}
+	for i in annex.size():
+		var cell := annex[i]
+		var zone := "D" if cell.x <= -2 else ("F" if cell.x >= 2 else "H")
+		var number: int = serial[zone]
+		serial[zone] += 1
+		var tag := zone + "0123456789ABCDEFGH"[number]
+		var recipe: String = types[i%types.size()]
+		_recipes[cell] = recipe
+		for pool in [WEST_ROOMS,CENTER_ROOMS,EAST_ROOMS]:
+			for label: String in pool:
+				if label.begins_with(recipe):
+					rooms[cell] = tag + label.substr(2)
+					break
+
+	# Randomized depth-first runs create winding routes. Reconnect to the
+	# warehouse on both sides, then add a limited number of cross passages.
+	var stack: Array[Vector2i] = [annex[_rng.randi_range(0,annex.size()-1)]]
+	var seen := {stack[0]:true}
+	while not stack.is_empty():
+		var current: Vector2i = stack.back()
+		var options: Array[Vector2i] = []
+		for direction in DIRECTIONS:
+			var next := current + direction
+			if _recipes.has(next) and not seen.has(next):
+				options.append(next)
+		if options.is_empty():
+			stack.pop_back()
+			continue
+		var destination := options[_rng.randi_range(0,options.size()-1)]
+		_open_passage(current,destination)
+		seen[destination] = true
+		stack.append(destination)
+	for side in [-1,1]:
+		_open_passage(Vector2i(side*2,-4),Vector2i(side*2,-5))
+		var exits: Array[Vector2i] = []
+		for y in range(-4,-1):
+			var exit_cell := Vector2i(side*4,y)
+			if _recipes.has(exit_cell) and rooms.has(Vector2i(side*3,y)):
+				exits.append(exit_cell)
+		if not exits.is_empty():
+			var exit_cell := exits[_rng.randi_range(0,exits.size()-1)]
+			_open_passage(exit_cell,exit_cell-Vector2i(side,0))
+	var links: Array[Vector4i] = []
+	for cell in annex:
+		for direction: Vector2i in [Vector2i.RIGHT,Vector2i.DOWN]:
+			var next := cell+direction
+			if _recipes.has(next) and width_between(cell,next)==0:
+				links.append(_edge(cell,next))
+	_shuffle_in_place(links)
+	for i in mini(links.size(),_rng.randi_range(3,5)):
+		_open_passage(_first(links[i]),_second(links[i]))
+
+
+func _open_passage(a: Vector2i,b: Vector2i) -> void:
+	var edge := _edge(a,b) if a.x < b.x or a.y < b.y else _edge(b,a)
+	_set_width(edge,NORMAL_WIDTHS[_rng.randi_range(0,NORMAL_WIDTHS.size()-1)])
+
+
+func recipe(cell: Vector2i) -> String:
+	return _recipes[cell] if _recipes.has(cell) else code(cell)
+
+
 func _place_objectives() -> void:
 	var distance := distances_from(Vector2i.ZERO)
 	# One target in each wing makes both entrances useful.
@@ -213,9 +310,9 @@ func _objective_in_wing(wing: int, distance: Dictionary) -> Vector2i:
 	var backup: Array[Vector2i] = []
 	for cell: Vector2i in rooms:
 		var in_wing := cell.x >= wing if wing > 0 else cell.x <= wing
-		if in_wing and int(distance[cell]) >= 4:
+		if in_wing and _recipes.has(cell) and int(distance[cell]) >= TARGET_DEPTH:
 			backup.append(cell)
-			if not CORRIDOR_CODES.has(code(cell)):
+			if not CORRIDOR_CODES.has(recipe(cell)):
 				candidates.append(cell)
 	if candidates.is_empty():
 		candidates = backup
@@ -224,11 +321,12 @@ func _objective_in_wing(wing: int, distance: Dictionary) -> Vector2i:
 
 func _assign_profiles() -> void:
 	for cell: Vector2i in rooms:
-		if cell == Vector2i.ZERO or objective_rooms.has(cell):
+		# Full corners keep space for both switchgear and the diesel set.
+		if cell == Vector2i.ZERO or objective_rooms.has(cell) or recipe(cell) in ["E1","E2"]:
 			profiles[cell] = Profile.ROOM
-		elif _has_wide_connection(cell) or HALL_CODES.has(code(cell)):
+		elif _has_wide_connection(cell) or HALL_CODES.has(recipe(cell)):
 			profiles[cell] = Profile.HALL
-		elif CORRIDOR_CODES.has(code(cell)):
+		elif CORRIDOR_CODES.has(recipe(cell)):
 			profiles[cell] = Profile.CORRIDOR
 		else:
 			profiles[cell] = Profile.CHAMFERED if _rng.randf() < 0.58 else Profile.ROOM

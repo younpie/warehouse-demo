@@ -1,5 +1,7 @@
 extends RefCounted
 
+const DUST_MASK := 1 << 16
+
 var concrete := textured("concrete_weathered", Color("#c4c6c2"), 0.68, 0.95, 0.0, 0.31)
 var floor := textured("floor_worn", Color("#a9afaf"), 0.48, 0.96, 0.0, 0.38)
 var damp_floor := textured("floor_worn", Color("#8c999e"), 0.48, 1.0, 0.0, 0.19)

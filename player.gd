@@ -86,6 +86,7 @@ func _ready() -> void:
 	near_visibility.omni_attenuation = 1.34
 	near_visibility.light_color = Color("#b5c3b8")
 	near_visibility.light_energy = 0.40
+	near_visibility.light_cull_mask &= ~preload("res://warehouse_palette.gd").DUST_MASK
 	near_visibility.shadow_enabled = true
 	near_visibility.shadow_bias = 0.065
 	near_visibility.shadow_normal_bias = 1.05

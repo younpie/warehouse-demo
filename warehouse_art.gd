@@ -33,7 +33,8 @@ var collecting: bool:
 var _boxes: Dictionary[Vector4, Mesh] = {}
 var _pipes: Dictionary[Vector2, CylinderMesh] = {}
 var _quads: Dictionary[Vector3, ArrayMesh] = {}
-var _dust_mesh: SphereMesh
+var _dust_mesh: QuadMesh
+var _dust_fade := Gradient.new()
 var _sign_font := SystemFont.new()
 
 
@@ -46,12 +47,13 @@ func _init(palette: Palette) -> void:
 	_flat_batch.vertex_color_is_srgb = true
 	assets = AssetLibrary.new(palette)
 	_sign_font.font_names = PackedStringArray(["Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC"])
-	_dust_mesh = SphereMesh.new()
-	_dust_mesh.radius = 0.0065
-	_dust_mesh.height = 0.013
-	_dust_mesh.radial_segments = 5
-	_dust_mesh.rings = 2
-	_dust_mesh.material = Palette.flat(Color("#a0a596"))
+	_dust_mesh = QuadMesh.new()
+	_dust_mesh.size = Vector2(0.027,0.027)
+	var dust_material := ShaderMaterial.new()
+	dust_material.shader = preload("res://airborne_dust.gdshader")
+	_dust_mesh.material = dust_material
+	_dust_fade.offsets = PackedFloat32Array([0.0,0.18,0.74,1.0])
+	_dust_fade.colors = PackedColorArray([Color.TRANSPARENT,Color.WHITE,Color.WHITE,Color.TRANSPARENT])
 
 
 func begin_room(cell: Vector2i, seed_value: int, code := "") -> void:
@@ -197,7 +199,7 @@ func decorate_room(layout: Layout, cell: Vector2i) -> void:
 	var segments := _wall_segments(layout, cell)
 	segments.sort_custom(func(a: PackedVector2Array, b: PackedVector2Array) -> bool:
 		return (a[1] - a[0]).length_squared() > (b[1] - b[0]).length_squared())
-	var code := layout.code(cell)
+	var code := layout.recipe(cell)
 	var industrial := code in ["B3", "W2", "W4", "W3", "E1", "E2", "N3", "C2", "C4", "C5"]
 	var index := 0
 	for segment: PackedVector2Array in segments:
@@ -218,8 +220,8 @@ func decorate_room(layout: Layout, cell: Vector2i) -> void:
 		index += 1
 
 	# Suspended dust and faint low mist are sparse, local effects.
-	if code in ["S0", "A1", "A4", "B2", "W2", "C4", "N1", "N5", "E2"]:
-		_dust_cluster()
+	if code in ["S0", "A1", "A4", "A6", "B2", "B3", "W2", "C4", "N1", "N5", "E2"]:
+		_dust_cluster(layout,cell)
 	if code in MIST_ROOM_CODES:
 		_local_mist()
 	if code == "B3":
@@ -670,21 +672,37 @@ func _emergency_fixture(midpoint: Vector2, tangent: Vector2) -> void:
 	fixture_lights.append(light)
 
 
-func _dust_cluster() -> void:
+func _dust_cluster(layout: Layout, cell: Vector2i) -> void:
 	var dust := CPUParticles3D.new()
 	dust.position = Vector3(0, 1.75, 0)
-	dust.amount = 18
-	dust.lifetime = 5.5
-	dust.preprocess = 3.0
+	var corridor := room_code == "B3"
+	dust.amount = 126 if corridor else 92
+	dust.lifetime = 8.0
+	dust.preprocess = 8.0
+	dust.local_coords = true
 	dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	dust.emission_box_extents = Vector3(1.3, 1.25, 1.3)
-	dust.gravity = Vector3(0.0, 0.012, 0.0)
-	dust.direction = Vector3.UP
-	dust.spread = 180.0
-	dust.initial_velocity_min = 0.018
-	dust.initial_velocity_max = 0.065
-	dust.scale_amount_min = 0.42
-	dust.scale_amount_max = 0.9
+	dust.layers = Palette.DUST_MASK
+	dust.emission_box_extents = Vector3(2.3,1.4,2.3)
+	if corridor:
+		# Follow the longest connected axis, including rotated and dead-end rooms.
+		var links := layout.neighbors(cell)
+		var along_x := int(links.has(cell+Vector2i.LEFT))+int(links.has(cell+Vector2i.RIGHT))
+		var axis := Vector2i.RIGHT if along_x*2 > links.size() else Vector2i.DOWN
+		var start := -3.16 if links.has(cell-axis) else -1.18
+		var end := 3.16 if links.has(cell+axis) else 1.18
+		dust.position += Vector3(axis.x,0,axis.y)*(start+end)*0.5
+		dust.rotation.y = PI/2 if axis == Vector2i.RIGHT else 0.0
+		dust.emission_box_extents = Vector3(1.22,1.28,(end-start)*0.5)
+	dust.gravity = Vector3(0.0,-0.005,0.0)
+	dust.direction = Vector3(0.8,0.1,0.6)
+	dust.spread = 165.0
+	dust.initial_velocity_min = 0.022
+	dust.initial_velocity_max = 0.076
+	dust.scale_amount_min = 0.36
+	dust.scale_amount_max = 1.0
+	dust.color_ramp = _dust_fade
+	dust.visibility_range_end = 14.0
+	dust.extra_cull_margin = 0.6
 	dust.mesh = _dust_mesh
 	dust.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_chunk.add_child(dust)

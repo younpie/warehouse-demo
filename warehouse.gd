@@ -181,7 +181,8 @@ func room_name_at(point: Vector3) -> String:
 
 
 func has_local_mist(point: Vector3) -> bool:
-	return room_name_at(point).left(2) in Art.MIST_ROOM_CODES
+	var cell := Vector2i(roundi(point.x / Layout.ROOM_SIZE), roundi(point.z / Layout.ROOM_SIZE))
+	return layout.rooms.has(cell) and layout.recipe(cell) in Art.MIST_ROOM_CODES
 
 
 func _environment(ambient_energy: float, low_light_camera: bool = false) -> Environment:
@@ -193,7 +194,7 @@ func _build_room(cell: Vector2i) -> void:
 	var center := Layout.center(cell)
 	var size := Layout.ROOM_SIZE
 	var half := size * 0.5
-	var code: String = layout.rooms[cell].left(2)
+	var code := layout.recipe(cell)
 	var floor_surface := _floor
 	if code in ["C4","N5","E2"]:
 		floor_surface = _tread

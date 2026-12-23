@@ -54,11 +54,11 @@ func setup(layout: Layout) -> void:
 	_prompt = _overlay_label(Vector2(0.5, 1), Rect2(-385, -111, 770, 34), 23, TEXT)
 	_keys = _overlay_label(Vector2(0.5, 1), Rect2(-474, -52, 948, 28), 15, MUTED)
 
-	var map_content := _panel(Vector2(1, 1), Rect2(-399, -335, 375, 0))
+	var map_content := _panel(Vector2(1, 1), Rect2(-464, -394, 440, 0))
 	_map_panel = map_content.get_parent() as PanelContainer
 	_label(map_content, "仓储区平面图", 17)
 	_map = Control.new()
-	_map.custom_minimum_size = Vector2(343, 245)
+	_map.custom_minimum_size = Vector2(408, 304)
 	_map.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	map_content.add_child(_map)
 	_map.draw.connect(_draw_map)
@@ -197,13 +197,13 @@ func _draw_map() -> void:
 		var fill := Layout.sector(cell).darkened(0.57) if not camera_is_active else Color("#47786b")
 		var polygon := PackedVector2Array()
 		for vertex in _layout.room_outline(cell):
-			polygon.append(point + vertex * Vector2(4.8, 4.4))
+			polygon.append(point + vertex * Vector2(3.8, 3.8))
 		_map.draw_colored_polygon(polygon, fill)
 		var code: String = _layout.rooms[cell].left(2)
 		_map.draw_string(typeface, point + Vector2(-10, 5), code, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, TEXT)
 		if has_camera:
 			var camera_number := str(_layout.camera_rooms.find(cell) + 1)
-			_map.draw_string(typeface, point + Vector2(11, -5), camera_number, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ACCENT)
+			_map.draw_string(typeface, point + Vector2(7, -5), camera_number, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ACCENT)
 
 
 func _draw_connection(cell: Vector2i, direction: Vector2i, width: float) -> void:
@@ -212,4 +212,4 @@ func _draw_connection(cell: Vector2i, direction: Vector2i, width: float) -> void
 
 
 func _map_center(cell: Vector2i) -> Vector2:
-	return Vector2(27, 29) + Vector2(cell - Layout.MAP_ORIGIN) * Vector2(48, 47)
+	return Vector2(19, 20) + Vector2(cell - Layout.MAP_ORIGIN) * 37.0
