@@ -1,5 +1,7 @@
 extends CanvasLayer
 
+const Inventory = preload("res://inventory.gd")
+
 const Layout = preload("res://warehouse_layout.gd")
 
 const TEXT := Color("#eaf2f0")
@@ -20,6 +22,8 @@ var _map: Control
 var _result: PanelContainer
 var _result_time: Label
 var _held_status: Label
+var _belt: HBoxContainer
+var _weight: Label
 var _layout: Layout
 var _active_camera := -1
 
@@ -49,9 +53,24 @@ func setup(layout: Layout) -> void:
 	_task_items = _label(tasks, "", 16)
 	_held_status = _label(tasks, "", 14, ACCENT)
 
+	_weight = _label(tasks,"",14,MUTED)
+	_belt = HBoxContainer.new()
+	_root.add_child(_belt)
+	_belt.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_belt.offset_left = -254
+	_belt.offset_right = 254
+	_belt.offset_top = -97
+	_belt.offset_bottom = -59
+	_belt.add_theme_constant_override("separation",7)
+	for i in Inventory.CAPACITY:
+		var slot := _label(_belt,"",14)
+		slot.custom_minimum_size.x = 96
+		slot.clip_text = true
+		slot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_reticle = _overlay_label(Vector2(0.5, 0.5), Rect2(-12, -16, 24, 32), 22, ACCENT)
 	_reticle.text = "·"
-	_prompt = _overlay_label(Vector2(0.5, 1), Rect2(-385, -111, 770, 34), 23, TEXT)
+	_prompt = _overlay_label(Vector2(0.5, 1), Rect2(-385, -143, 770, 34), 23, TEXT)
 	_keys = _overlay_label(Vector2(0.5, 1), Rect2(-474, -52, 948, 28), 15, MUTED)
 
 	var map_content := _panel(Vector2(1, 1), Rect2(-464, -394, 440, 0))
@@ -67,17 +86,18 @@ func setup(layout: Layout) -> void:
 	var result_content := _panel(Vector2(0.5, 0.5), Rect2(-192, -71, 384, 0))
 	_result = result_content.get_parent() as PanelContainer
 	_label(result_content, "任务完成", 32, ACCENT)
-	_label(result_content, "两件任务道具已全部入库。", 18)
+	_label(result_content, "任务道具已全部入库。", 18)
 	_result_time = _label(result_content, "", 16, MUTED)
 	_label(result_content, "按 R 生成下一局", 16, ACCENT)
 	_result.hide()
 
 
 func exploration(location: String, has_light: bool, facility_lights_on: bool, mouse_captured: bool) -> void:
+	_belt.show()
 	_location.text = location
 	var flashlight_status := "手电开启" if has_light else "手电关闭"
 	_status.text = "%s   ·   %s" % [_facility_status(facility_lights_on), flashlight_status]
-	_keys.text = "WASD 移动  ·  Shift 跑  ·  Ctrl 蹲  ·  空格 跳  ·  E 交互  ·  F 手电  ·  G 放下  ·  L 场灯  ·  R 重开  ·  Esc 释放鼠标"
+	_keys.text = "1–5 切换  ·  WASD 移动  ·  Shift 跑  ·  Ctrl 蹲  ·  空格 跳  ·  E 交互  ·  F 手电  ·  G 放下  ·  L 场灯  ·  R 重开  ·  Esc 释放鼠标"
 	if not mouse_captured:
 		_keys.text = "点击画面继续"
 	_reticle.visible = mouse_captured
@@ -85,6 +105,7 @@ func exploration(location: String, has_light: bool, facility_lights_on: bool, mo
 
 
 func monitor(camera_index: int, location: String, facility_lights_on: bool) -> void:
+	_belt.hide()
 	_active_camera = camera_index
 	_location.text = "监控 %02d   %s" % [camera_index + 1, location]
 	_status.text = _facility_status(facility_lights_on)
@@ -102,7 +123,24 @@ func tasks(delivered: int, total: int, held_title: String, checklist: String) ->
 	_progress.text = "任务道具   %d / %d" % [delivered, total]
 	_task_items.text = checklist
 	_held_status.visible = not held_title.is_empty()
-	_held_status.text = "携带中  " + held_title
+	_held_status.text = held_title
+
+
+func inventory(pack: Inventory) -> void:
+	var overloaded := pack.overload()>0.0
+	_weight.text = "负重  %.1f / %.0f kg%s" % [pack.total_kg(),pack.LIMIT_KG,"   超重 ↓" if overloaded else ""]
+	_weight.add_theme_color_override("font_color",Color("#ff9467") if overloaded else MUTED)
+	for i in pack.slots.size():
+		var slot := _belt.get_child(i) as Label
+		var item := pack.slots[i]
+		var active := i == pack.selected
+		slot.text = "%d   %s" % [i+1,item.title if item != null else "—"]
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color(0.18,0.14,0.08,0.88) if active else Color(0.04,0.06,0.07,0.76)
+		style.border_width_bottom = 3 if active else 1
+		style.border_color = ACCENT if active else Color("#607577")
+		slot.add_theme_stylebox_override("normal",style)
+		slot.add_theme_color_override("font_color",ACCENT if active else MUTED)
 
 
 func prompt(message: String) -> void:
@@ -111,6 +149,7 @@ func prompt(message: String) -> void:
 
 func finish(seconds: int) -> void:
 	_result_time.text = "用时  %d:%02d" % [seconds / 60, seconds % 60]
+	_belt.hide()
 	_result.show()
 	_prompt.hide()
 	_keys.hide()

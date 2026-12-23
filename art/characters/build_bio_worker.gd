@@ -29,7 +29,7 @@ var _asset_library := Library.new()
 func _initialize() -> void:
 	_root = Node3D.new()
 	_root.name = "BioRecoveryWorker"
-	_root.set_meta("height_m", 1.75)
+	_root.set_meta("height_m", 1.759)
 	_root.set_meta("forward_axis", "-Z")
 	_create_materials()
 	_rig = Skeleton3D.new()
@@ -75,8 +75,8 @@ func _create_materials() -> void:
 		material.roughness = 0.94
 		material.metallic_specular = 0.23
 		if name in ["suit","pants"]:
-			material.roughness = 0.36 if name=="suit" else 0.41
-			material.metallic_specular = 0.47
+			material.roughness = 0.61 if name=="suit" else 0.41
+			material.metallic_specular = 0.25
 			material.albedo_color = Color("#aeb5bd")
 		if name == "rubber":
 			material.roughness = 0.33
@@ -90,9 +90,9 @@ func _create_materials() -> void:
 			material.metallic_specular = 0.32
 			material.albedo_color = Color("#a9a69e")
 		_materials[name] = material
-	_atlas_glass = Palette.flat(Color("#142523"))
+	_atlas_glass = Palette.flat(Color("#111c1c"))
 	_atlas_glass.resource_name = "SmokedGreenVisor"
-	_atlas_glass.roughness = 0.27
+	_atlas_glass.roughness = 0.22
 	_atlas_glass.metallic_specular = 0.21
 	_amber = Palette.flat(Color("#c68e36"), 0.36)
 	_amber.resource_name = "StatusAmber"
@@ -129,92 +129,96 @@ func _part(socket: Node3D, part: String, tile: String, suffix := "") -> MeshInst
 func _build_torso() -> void:
 	var chest := _socket("Chest", "UpperSuit")
 	for part in ["PaddedJacket","StormCape","SealedCollar"]:
-		_chest_faces.append_array(_part(chest,part,"rubber" if part=="SealedCollar" else "suit").mesh.get_faces())
-	var webbing := []
+		_chest_faces.append_array(_part(chest,part,"suit").mesh.get_faces())
 	var zip := []
-	for i in 17:
-		var t := i/16.0
-		webbing.append(Vector2(lerpf(-0.117,0.119,t),lerpf(0.257,-0.192,t)))
-		zip.append(Vector2(0,lerpf(0.27,-0.19,t)))
-	_ribbon(chest,"CoveredZipper",zip,0.012,"ochre")
-	_ribbon(chest,"RecoverySling",webbing,0.046,"belt")
-	_box(chest,"SlingClamp",Vector3(-0.027,0.079,-0.156),Vector3(0.056,0.024,0.014),"metal",0.003).rotation.z = 0.49
-	_box(chest,"ShoulderTab",Vector3(-0.119,0.249,-0.073),Vector3(0.055,0.033,0.032),"belt",0.005).rotation.z = 0.43
-	var label := _group(chest,"EmployeePlate",Vector3(0.093,0.117,-0.134))
-	label.rotation.y = -0.39
-	_patch(label,"Employee07",Vector3.ZERO,Vector2(0.065,0.060),Vector3.FORWARD,"number")
+	for i in 19:
+		var t := i/18.0
+		zip.append(Vector2(lerpf(0.092,-0.085,t),lerpf(0.225,-0.190,t)))
+	_ribbon(chest,"CoveredZipper",zip,0.033,"ochre")
+	for side in [-1.0,1.0]:
+		var strap := []
+		for i in 19:
+			var t := i/18.0
+			strap.append(Vector2(side*(0.112+0.013*sin(PI*t)),lerpf(0.25,-0.19,t)))
+		_ribbon(chest,"Harness",strap,0.040,"rubber")
+		_ribbon(chest,"BackHarness",strap.slice(0,10),0.040,"rubber",true)
+		_box(chest,"ShoulderLoop",Vector3(side*0.112,0.264,0),Vector3(0.046,0.031,0.181),"rubber",0.006)
+		_box(chest,"Adjuster",Vector3(side*0.122,0.124,-_front_depth(side*0.122,0.124)-0.015),Vector3(0.044,0.024,0.014),"metal",0).rotation.y = -side*0.55
+	var label := _group(chest,"EmployeePlate",Vector3(-0.063,0.106,-_front_depth(-0.063,0.106)-0.006))
+	label.rotation.y = 0.22
+	_patch(label,"Employee07",Vector3.ZERO,Vector2(0.063,0.050),Vector3.FORWARD,"number")
+	var gauge := _group(chest,"AirGauge",Vector3(0.078,-0.027,-_front_depth(0.078,-0.027)-0.006))
+	gauge.rotation.y = -0.26
+	_cylinder(gauge,"ValveSeat",Vector3.BACK*0.014,Vector3.FORWARD*0.010,0.033,0.031,"rubber",12)
+	_cylinder(gauge,"GaugeRing",Vector3.FORWARD*0.011,Vector3.FORWARD*0.018,0.027,0.026,"metal",12)
+	_cylinder(gauge,"Dial",Vector3.FORWARD*0.018,Vector3.FORWARD*0.020,0.020,0.020,"reflective",12)
+	_box(gauge,"Needle",Vector3(0.004,0.005,-0.022),Vector3(0.003,0.018,0.002),"rubber",0).rotation.z = -0.61
 	var waist := _socket("Pelvis","WaistBelt")
 	_part(waist,"ToolBelt","belt")
-	_box(waist,"Buckle",Vector3(0,0.027,-0.132),Vector3(0.061,0.043,0.018),"metal",0.004)
-	_box(waist,"BuckleInset",Vector3(0,0.027,-0.143),Vector3(0.036,0.022,0.008),"rubber",0)
-	_box(waist,"ToolPouch",Vector3(-0.15,-0.019,-0.082),Vector3(0.084,0.105,0.052),"belt",0.006)
-	_box(waist,"PouchFlap",Vector3(-0.15,0.006,-0.111),Vector3(0.087,0.038,0.011),"rubber",0)
-	_box(waist,"PouchSnap",Vector3(-0.15,-0.006,-0.119),Vector3(0.016,0.021,0.006),"metal",0)
-	_part(_socket("Pelvis","LowerSuit"),"HipTrousers","pants")
+	_box(waist,"Buckle",Vector3(0,0.027,-0.142),Vector3(0.070,0.048,0.018),"rubber",0.004)
+	_box(waist,"BuckleInset",Vector3(0,0.027,-0.153),Vector3(0.036,0.022,0.008),"metal",0)
+	_box(waist,"ToolPouch",Vector3(-0.15,-0.019,-0.092),Vector3(0.084,0.105,0.052),"belt",0)
+	_box(waist,"PouchFlap",Vector3(-0.15,0.006,-0.121),Vector3(0.087,0.038,0.011),"rubber",0)
+	_box(waist,"PouchSnap",Vector3(-0.15,-0.006,-0.129),Vector3(0.016,0.021,0.006),"metal",0)
+	_box(waist,"ToolRadio",Vector3(0.151,0.012,-0.098),Vector3(0.061,0.109,0.054),"rubber",0)
+	_box(waist,"ToolClip",Vector3(0.151,0.035,-0.128),Vector3(0.037,0.022,0.009),"metal",0)
+	_part(_socket("Pelvis","LowerSuit"),"HipTrousers","suit")
 
 
 func _build_head() -> void:
-	_part(_socket("Head","Hood"),"HoodCloth","rubber")
+	_part(_socket("Head","Hood"),"HoodCloth","suit")
 	var mask := _socket("Head", "RespiratorMask")
-	_box(mask,"FaceSeal",Vector3(0,0.104,-0.107),Vector3(0.228,0.182,0.085),"rubber",0.023)
-	_box(mask,"RespiratorShell",Vector3(0,0.082,-0.144),Vector3(0.156,0.108,0.064),"metal",0.019)
-	_loft_mesh(mask,"BreathingCup",[Vector4(0.012,0.04,0.023,-0.15),Vector4(0.048,0.072,0.037,-0.15),Vector4(0.10,0.052,0.033,-0.15)],"rubber",8)
-	var visor := _socket("Head", "VisorModule")
-	_box(visor,"VisorRim",Vector3(0,0.146,-0.147),Vector3(0.232,0.105,0.042),"metal",0.010)
-	_box(visor,"RubberGasket",Vector3(0,0.146,-0.170),Vector3(0.218,0.093,0.023),"rubber",0.005)
-	var glass := _box(visor,"DarkGreenGlass",Vector3(0,0.146,-0.184),Vector3(0.184,0.061,0.010),"rubber",0.004)
-	glass.material_override = _atlas_glass
-	_cylinder(mask,"ExhaleValve",Vector3(0,0.027,-0.168),Vector3(0,0.027,-0.195),0.029,0.028,"rubber",8)
-	for side: float in [-1,1]:
-		var name := "L" if side < 0 else "R"
-		var filter := _socket("Head","Filter"+name)
-		var start := Vector3(side*0.075,0.022,-0.128)
-		var end := start + Vector3(side*0.038,-0.012,-0.055)
-		_cylinder(filter,"Adapter",start,start.lerp(end,0.38),0.047,0.047,"ochre",10)
-		_cylinder(filter,"Cartridge",start.lerp(end,0.38),end,0.049,0.048,"metal",10)
-		_cylinder(filter,"YellowBand",start.lerp(end,0.61),start.lerp(end,0.8),0.051,0.051,"suit",10)
-		var axis := (end-start).normalized()
-		_cylinder(filter,"FilterGrille",end,end+axis*0.008,0.037,0.035,"rubber",8)
-		for index in 3:
-			var slit := _box(filter,"GrilleRib",end+axis*0.011+Vector3.UP*((index-1)*0.014),Vector3(0.047,0.005,0.006),"metal",0)
-			slit.quaternion = Quaternion(Vector3.FORWARD,axis)
+	var visor := _socket("Head","VisorModule")
+	_part(visor,"VisorRim","rubber")
+	_part(visor,"DarkGreenGlass","rubber").material_override = _atlas_glass
+	_loft_mesh(mask,"BreathingCup",[Vector4(0.003,0.044,0.036,-0.129),Vector4(0.054,0.070,0.046,-0.143),Vector4(0.126,0.038,0.027,-0.156),Vector4(0.139,0.018,0.011,-0.155)],"rubber",10)
+	var valve := _socket("Head","FilterL")
+	_cylinder(valve,"Inlet",Vector3(0,0.053,-0.158),Vector3(0,0.038,-0.204),0.048,0.040,"metal",10)
+	_cylinder(valve,"Intake",Vector3(0,0.038,-0.204),Vector3(0,0.036,-0.211),0.032,0.032,"rubber",10)
+	var grille := Palette.flat(Color("#78382a"))
+	grille.roughness = 0.54
+	for i in range(-3,4):
+		var rib := _box(valve,"Grille",Vector3(i*0.009,0.085,-0.198),Vector3(0.005,0.069-0.005*abs(i),0.008),"metal",0)
+		rib.rotation = Vector3(0.41,0,i*0.058)
+		rib.material_override = grille
+	_cylinder(valve,"OutletCap",Vector3(0,0.036,-0.210),Vector3(0,0.032,-0.218),0.025,0.021,"belt",12)
+	var core := _socket("Head","FilterR")
+	var base := Vector3(-0.058,0.058,-0.117)
+	var axis := Vector3(-0.75,-0.23,-0.62).normalized()
+	_cylinder(core,"Ferrule",base,base+axis*0.033,0.035,0.035,"metal",12)
+	_cylinder(core,"Canister",base+axis*0.030,base+axis*0.091,0.049,0.049,"rubber",14)
+	_cylinder(core,"Lip",base+axis*0.084,base+axis*0.093,0.051,0.051,"metal",14)
+	_cylinder(core,"Mesh",base+axis*0.093,base+axis*0.096,0.042,0.042,"rubber",14)
+	var filter := mask
+	_cylinder(filter,"HoseAdapter",Vector3(0.049,0.046,-0.129),Vector3(0.095,0.042,-0.141),0.029,0.026,"metal",8)
+	_marker(mask,"HoseMaskPort",Vector3(0.095,0.042,-0.141))
 	var lighting := _socket("Head", "HelmetLight")
-	_box(lighting,"LampHousing",Vector3(-0.127,0.143,-0.077),Vector3(0.041,0.077,0.047),"metal",0.006)
-	var lens := _box(lighting,"LampLens",Vector3(-0.130,0.143,-0.104),Vector3(0.024,0.050,0.006),"ochre",0.002)
+	_box(lighting,"LampHousing",Vector3(-0.114,0.143,-0.077),Vector3(0.041,0.077,0.047),"metal",0.006)
+	var lens := _box(lighting,"LampLens",Vector3(-0.114,0.143,-0.104),Vector3(0.024,0.050,0.006),"ochre",0.002)
 	lens.material_override = Palette.flat(Color("#94662d"))
 	var comm := _socket("Head", "CommunicationsSocket")
-	_box(comm,"CommsPort",Vector3(0.130,0.094,0.022),Vector3(0.028,0.060,0.052),"rubber",0.006)
-	_marker(mask,"HoseMaskPort",Vector3(0.112,0.057,-0.111))
-	for socket in _rig.get_children():
-		if socket is BoneAttachment3D and socket.bone_name == "Head" and socket.name != "Hood":
-			for piece in socket.get_children():
-				piece.scale *= 0.84
-				piece.position = piece.position*0.84 + Vector3.UP*0.019
+	_box(comm,"CommsPort",Vector3(0.126,0.094,0.022),Vector3(0.028,0.060,0.052),"rubber",0.006)
 
 
 func _build_arm(side: float) -> void:
 	var name := "L" if side<0 else "R"
 	var arm := _socket("Arm"+name,"UpperSleeve"+name)
 	_part(arm,"Sleeve","suit",name)
-	_patch(arm,"BiohazardShoulder",Vector3(side*0.076,-0.073,0),Vector2(0.058,0.058),Vector3(side,0,0),"hazard")
+	_patch(arm,"BiohazardShoulder",Vector3(side*0.085,-0.073,0),Vector2(0.058,0.058),Vector3(side,0,0),"hazard")
 	var forearm := _socket("Forearm"+name,"ArmGuard"+name)
 	_part(forearm,"SleeveFold","suit",name)
-	_cylinder(forearm,"WristSeal",Vector3(0,-0.265,0),Vector3(0,-0.210,0),0.050,0.054,"rubber",10)
-	_box(forearm,"MechanicalGuard",Vector3(side*0.054,-0.185,0),Vector3(0.016,0.104,0.056),"metal",0.006)
+	_loft_mesh(forearm,"WristSeal",[
+		Vector4(-0.264,0.041,0.041,0),Vector4(-0.257,0.048,0.048,0),
+		Vector4(-0.244,0.051,0.051,0),Vector4(-0.241,0.062,0.062,0),
+		Vector4(-0.234,0.063,0.063,0),Vector4(-0.214,0.071,0.071,0),
+		Vector4(-0.209,0.063,0.063,0)],"rubber",16)
+
 	var glove := _socket("Hand"+name,"Glove"+name)
-	_loft_mesh(glove,"GlovePalm",[Vector4(-0.081,0.055,0.029,-0.005),Vector4(-0.037,0.057,0.035,-0.004),Vector4(0.012,0.048,0.037,0)],"rubber",12)
-	for index in 4:
-		var x := (float(index)-1.5)*0.024
-		var length := 0.048 if index in [1,2] else 0.039
-		_cylinder(glove,"Finger",Vector3(x,-0.068,-0.009),Vector3(x,-0.068-length,-0.016),0.013,0.011,"rubber",6)
-		_cylinder(glove,"FingerTip",Vector3(x,-0.068-length,-0.016),Vector3(x,-0.073-length,-0.055),0.011,0.010,"rubber",6)
-	_cylinder(glove,"Thumb",Vector3(-side*0.043,-0.025,-0.013),Vector3(-side*0.068,-0.062,-0.033),0.019,0.015,"rubber",7)
-	_cylinder(glove,"ThumbTip",Vector3(-side*0.068,-0.062,-0.033),Vector3(-side*0.032,-0.072,-0.066),0.015,0.013,"rubber",6)
+	_mesh(glove,"GlovePalm",preload("res://art/characters/glove.gd").new().build(side),"rubber")
 	_marker(glove,"GripPoint",Vector3(0,-0.063,-0.035))
 	if side>0:
-		var tool := _group(glove,"HandheldFlashlight",Vector3(-0.028,-0.078,-0.037))
+		var tool := _group(glove,"HandheldFlashlight",Vector3(0,-0.064,-0.047))
 		var visual := _asset_library.visual("psx_flashlight",Vector3(0.086,0.248,0.086))
-		tool.rotation.z = PI/2
 		tool.add_child(visual)
 		visual.owner = _root
 		visual.rotation.z = PI
@@ -224,10 +228,10 @@ func _build_arm(side: float) -> void:
 
 func _build_leg(side: float) -> void:
 	var name := "L" if side<0 else "R"
-	_part(_socket("Thigh"+name,"TrouserThigh"+name),"BaggyThigh","pants",name)
+	_part(_socket("Thigh"+name,"TrouserThigh"+name),"BaggyThigh","suit",name)
 	var shin := _socket("Shin"+name,"TrouserShin"+name)
-	_part(shin,"BaggyShin","pants",name)
-	_cylinder(shin,"AnkleSeal",Vector3(0,-0.345,0),Vector3(0,-0.308,0),0.062,0.064,"rubber",10)
+	_part(shin,"BaggyShin","suit",name)
+	_part(shin,"BootShaft","boot",name)
 	var foot := _socket("Foot"+name,"Boot"+name)
 	_part(foot,"RubberSole","rubber",name)
 	_part(foot,"BootBody","boot",name)
@@ -240,7 +244,7 @@ func _build_equipment() -> void:
 	_box(backpack,"RecessedVent",Vector3(0,0.026,0.266),Vector3(0.132,0.100,0.010),"rubber",0.006)
 	for index in 4:
 		_box(backpack,"VentRib",Vector3(0,0.026+(index-1.5)*0.021,0.274),Vector3(0.108,0.006,0.006),"metal",0)
-	_patch(backpack,"BackWarning",Vector3(0,0.191,0.144),Vector2(0.113,0.113),Vector3.BACK,"hazard")
+	_patch(backpack,"BackWarning",Vector3(0,0.191,0.146),Vector2(0.113,0.113),Vector3.BACK,"hazard")
 	_marker(backpack,"HosePackPort",Vector3(0.096,0.077,0.231))
 	var battery := _socket("Chest","EnergyBattery")
 	_box(battery,"BatteryHousing",Vector3(0,-0.148,0.206),Vector3(0.203,0.135,0.095),"belt",0.010)
@@ -524,16 +528,16 @@ func _tri(surface: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,tile: String,ua:
 		surface.add_vertex([a,b,c][i])
 
 
-func _front_depth(x: float,y: float) -> float:
-	var origin := Vector3(x,y,-0.4)
+func _front_depth(x: float,y: float,back := false) -> float:
+	var origin := Vector3(x,y,0.4 if back else -0.4)
 	var depth := 0.0
 	for i in range(0,_chest_faces.size(),3):
 		var hit = Geometry3D.segment_intersects_triangle(origin,Vector3(x,y,0),_chest_faces[i],_chest_faces[i+1],_chest_faces[i+2])
-		if hit != null: depth = maxf(depth,-hit.z)
+		if hit != null: depth = maxf(depth,absf(hit.z))
 	return depth
 
 
-func _ribbon(parent: Node3D,name: String,points: Array,width: float,tile: String) -> void:
+func _ribbon(parent: Node3D,name: String,points: Array,width: float,tile: String,back := false) -> void:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in range(points.size()-1):
@@ -542,7 +546,10 @@ func _ribbon(parent: Node3D,name: String,points: Array,width: float,tile: String
 		var across: Vector2 = (points[-1]-points[0]).normalized().orthogonal()*width*0.5
 		var corners: Array[Vector3]=[]
 		for point: Vector2 in [a-across,a+across,b+across,b-across]:
-			corners.append(Vector3(point.x,point.y,-_front_depth(point.x,point.y)-(0.011 if tile=="belt" else 0.004)))
+			var depth := _front_depth(point.x,point.y,back)+(0.015 if tile=="rubber" else 0.009)
+			corners.append(Vector3(point.x,point.y,depth if back else -depth))
+		if back:
+			corners.reverse()
 		# Reverse the usual front-facing quad because the front of this worker is -Z.
 		_quad(surface,corners[0],corners[3],corners[2],corners[1],tile,Vector2.ZERO,Vector2.DOWN,Vector2.ONE,Vector2.RIGHT)
 	var instance:=_mesh(parent,name,surface.commit(),tile)

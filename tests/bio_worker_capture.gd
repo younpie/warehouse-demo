@@ -1,4 +1,5 @@
 extends SceneTree
+const Pickup = preload("res://pickup.gd")
 const Game=preload("res://main.tscn")
 ## Run with --script res://tests/bio_worker_capture.gd -- <output directory>
 const Layout=preload("res://warehouse_layout.gd")
@@ -24,7 +25,7 @@ func _run():
 	root.add_child(vp)
 	var game=Game.instantiate()
 	game.generation_seed=17
-	game.show_worker_preview=true
+	game.show_worker_preview=not ("motion" in OS.get_cmdline_user_args())
 	vp.add_child(game)
 	game.set_physics_process(false)
 	world=game.get("_warehouse")
@@ -37,6 +38,26 @@ func _run():
 	for cell:Vector2i in world.layout.rooms:
 		if world.layout.code(cell)=="A6": c=Layout.center(cell)
 	await create_timer(0.55).timeout
+	if "motion" in OS.get_cmdline_user_args():
+		game.get("_grade").set_shader_parameter("visor",false)
+		await _motion_demo(c)
+		quit()
+		return
+	if "inventory" in OS.get_cmdline_user_args():
+		var hud = game.get("_hud")
+		hud.show()
+		hud.exploration(world.room_name_at(c),true,true,true)
+		await _shot("torch_only",c+Vector3(0,0,1.1),c+Vector3(0,0.94,-1.05),true,true)
+		for item in world.find_children("*","RigidBody3D",true,false):
+			if item is Pickup and item.title == "医疗箱":
+				game._pick_up(item)
+				break
+		await _shot("single",c+Vector3(0,0,1.1),c+Vector3(0,0.94,-1.05),true,true)
+		for item in world.objectives:
+			game._pick_up(item)
+		await _shot("heavy",c+Vector3(0,0,1.1),c+Vector3(0,0.94,-1.05),true,true)
+		quit()
+		return
 	var body=world.preview_workers[0]
 	var other=world.preview_workers[1]
 	var a=body.get_node("BioRecoveryWorker")
@@ -163,3 +184,44 @@ func _shot(title:String,eye:Vector3,target:Vector3,lights:bool,torch:bool):
 		quit(1)
 		return
 	print("RENDER_OK ",title)
+
+# Use --fixed-fps 60 with the "motion" argument to record at 30 fps.
+func _motion_demo(center: Vector3) -> void:
+	var view := Camera3D.new()
+	view.fov = 59
+	view.set_cull_mask_value(player.HANDS_LAYER,false)
+	view.set_cull_mask_value(player.FLASHLIGHT_HAZE_LAYER,false)
+	vp.add_child(view)
+	view.make_current()
+	world.set_facility_lights(true)
+	player.set_facility_lights(true)
+	player.set_physics_process(true)
+	player.capture_mouse()
+	player.position = center + Vector3(-2.8,0.02,-0.36)
+	player.rotation.y = -PI/2
+	player.velocity = Vector3.ZERO
+	player.set_flashlight(false)
+	for warmup in 14: await physics_frame
+	for frame in 240:
+		var local := frame%120
+		var facing := -PI/2 if frame<120 else PI/2
+		player.rotation.y = facing*(1.0-2.0*smoothstep(83,113,local))
+		if local==9:
+			Input.action_press("sprint")
+			Input.action_press("move_forward")
+		if frame==142: Input.action_press("jump")
+		if frame==144: Input.action_release("jump")
+		if local==69:
+			Input.action_release("move_forward")
+			Input.action_release("sprint")
+		await physics_frame
+		var x: float = player.position.x-center.x
+		view.position = center + Vector3(0.50*tanh(x*0.6)-0.21,1.19,2.36)
+		view.look_at(center+Vector3(x*0.91,1.07+player.position.y*0.34,-0.36))
+		await RenderingServer.frame_post_draw
+		if local in [8,24,44,68,82]: print(frame," ",player.position," ",player.avatar.animator.current_animation)
+		if frame%2==0:
+			var path := output.path_join("pose%03d.jpg" % (frame/2))
+			if vp.get_texture().get_image().save_jpg(path,0.98)!=OK:
+				quit(1)
+				return

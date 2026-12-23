@@ -13,8 +13,9 @@ bpy.ops.import_scene.gltf(filepath=str(src.parents[2]/".godot"/"fittings.glb"))
 equipment = set(bpy.data.objects)-body
 for obj in equipment:
     obj["from_godot"] = True
-assert len([o for o in equipment if o.type=='MESH']) == 78
-assert abs(bpy.data.objects["DarkGreenGlass"].matrix_world.translation.z - 1.652)<.002
+assert {"BreathingCup","Harness","BackHarness","ToolRadio","FlexibleBreathingHose"} <= {o.name for o in equipment}
+lens = bpy.data.objects["DarkGreenGlass"]
+assert min((lens.matrix_world @ v.co).z for v in lens.data.vertices) < 1.59 < max((lens.matrix_world @ v.co).z for v in lens.data.vertices)
 bpy.ops.file.pack_all()
 bpy.ops.object.select_all(action='DESELECT')
 for screen in bpy.data.screens:

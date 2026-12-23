@@ -1,5 +1,6 @@
 extends Node3D
 
+const Pickup = preload("res://pickup.gd")
 const Layout = preload("res://warehouse_layout.gd")
 const Palette = preload("res://warehouse_palette.gd")
 const Lighting = preload("res://warehouse_lighting.gd")
@@ -83,6 +84,14 @@ func queue_wall_occluder(point: Vector3, size: Vector3, basis: Basis) -> void:
 
 
 func place_model(id: String, point: Vector3, size := Vector3.ZERO, basis := Basis.IDENTITY, collision := false) -> void:
+	if Pickup.SUPPLIES.has(id):
+		var data: Array = Pickup.SUPPLIES[id]
+		var item := Pickup.new()
+		item.configure(id,data[0],data[1],assets.visual(id,size))
+		item.transform = Transform3D(basis,point-_origin+Vector3.UP*(item.size.y*0.5+0.008))
+		_chunk.add_child(item)
+		placed_models[id] = placed_models.get(id,0)+1
+		return
 	var transform := assets.placement(id, point - _origin, size, basis)
 	if not _model_instances.has(id):
 		_model_instances[id] = []

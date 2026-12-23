@@ -3,6 +3,7 @@ extends Node3D
 const Warehouse = preload("res://warehouse.gd")
 const Door = preload("res://warehouse_door.gd")
 const Layout = preload("res://warehouse_layout.gd")
+const Pickup = preload("res://pickup.gd")
 const Explorer = preload("res://player.gd")
 const Overlay = preload("res://hud.gd")
 const ScreenStyle = preload("res://warehouse_screen.tscn")
@@ -19,8 +20,9 @@ var _player: Explorer
 var _grade: ShaderMaterial
 var _hud: Overlay
 var _target: Object
-var _carried: StaticBody3D
-var _delivered: Array[StaticBody3D] = []
+var _carried: Pickup:
+	get: return _player.inventory.current()
+var _delivered: Array[Pickup] = []
 var _camera_index := -1
 var _last_camera := 0
 var _completed := false
@@ -31,7 +33,6 @@ var _drop_shape := BoxShape3D.new()
 
 
 func _ready() -> void:
-	_drop_shape.size = Vector3(0.63, 0.44, 0.53)
 	_warehouse = Warehouse.new()
 	_warehouse.name = "Warehouse"
 	add_child(_warehouse)
@@ -87,7 +88,7 @@ func _physics_process(_delta: float) -> void:
 		return
 
 	var position_2d := Vector2(_player.position.x, _player.position.z)
-	if _carried != null and Warehouse.DELIVERY_PAD.has_point(position_2d):
+	if Warehouse.DELIVERY_PAD.has_point(position_2d):
 		_deliver()
 		if _completed:
 			return
@@ -142,7 +143,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			_player.capture_mouse()
 		return
 
-	if keypress and event.physical_keycode == KEY_B:
+	if keypress and event.physical_keycode >= KEY_1 and event.physical_keycode <= KEY_5:
+		_player.inventory.selected = event.physical_keycode-KEY_1
+		_refresh_inventory()
+	elif keypress and event.physical_keycode == KEY_B:
 		_toggle_preview_falls()
 	elif event.is_action_pressed("ui_cancel"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -182,10 +186,10 @@ func _interaction_hint() -> String:
 		return "E   打开滑门"
 	if _target == _warehouse.console:
 		return "E   查看监控"
-	if _warehouse.objectives.has(_target):
-		if _carried != null:
-			return "双手已占用   ·   按 G 放下"
-		return "E   拾取 " + String(_target.get_meta("title"))
+	if _target is Pickup and not _target.stowed:
+		if not _player.inventory.slots.has(null):
+			return "物品栏已满   ·   选择格位后按 G 放下"
+		return "E   拾取 %s   ·   %.1f kg   ·   %s" % [_target.title,_target.mass,"双手" if _target.two_handed() else "单手"]
 	if _target is StaticBody3D:
 		var kind := String(_target.get_meta("asset_kind", ""))
 		if kind == "container":
@@ -202,8 +206,8 @@ func _interact() -> void:
 	if _target == _warehouse.console:
 		_player.active = false
 		_select_camera(_last_camera)
-	elif _carried == null and _warehouse.objectives.has(_target):
-		_pick_up(_target as StaticBody3D)
+	elif _target is Pickup:
+		_pick_up(_target)
 	elif _target is StaticBody3D:
 		var kind := String(_target.get_meta("asset_kind", ""))
 		if kind == "container" and not _target.get_meta("searched", false):
@@ -229,65 +233,76 @@ func _leave_monitor() -> void:
 	_player.active = true
 
 
-func _pick_up(item: StaticBody3D) -> void:
-	_carried = item
-	_carried.hide()
-	_carried.collision_layer = 0
-	_player.held_box.material_override = _carried.get_meta("surface")
-	if _carried.has_meta("asset_mesh"):
-		_player.held_box.mesh = _carried.get_meta("asset_mesh")
-		_player.held_box.scale = Vector3(_carried.get_meta("asset_scale")) * 0.5
-		_player.held_box.position.y = -0.34
-	_player.set_carrying(true)
-	_update_tasks()
-	_notify("带回交接区的绿色地垫")
+func _pick_up(item: Pickup) -> void:
+	if not _player.inventory.add(item):
+		_notify("无法拾取，请检查空位")
+		return
+	_target = null
+	_refresh_inventory(true)
+	if item in _warehouse.objectives:
+		_notify("带回交接区的绿色地垫")
 
 
 func _drop() -> void:
-	var origin := _player.global_position + Vector3.UP * 0.24
-	var destination := origin - _player.global_transform.basis.z * DROP_DISTANCE
+	var item := _carried
+	if item == null:
+		return
+	var origin := _player.camera.global_position-Vector3.UP*0.42
+	var direction := -_player.global_basis.z
+	var destination := origin+direction*DROP_DISTANCE
 	var space := get_world_3d().direct_space_state
-	var ray := PhysicsRayQueryParameters3D.create(origin, destination, 1, [_player.get_rid()])
 	var query := PhysicsShapeQueryParameters3D.new()
+	_drop_shape.size = item.size+Vector3.ONE*0.02
 	query.shape = _drop_shape
-	query.transform = Transform3D(Basis.IDENTITY, Vector3(destination.x, 0.23, destination.z))
+	query.transform = Transform3D(Basis.IDENTITY,origin)
 	query.collision_mask = 1
-	query.exclude = [_player.get_rid()]
-	if not space.intersect_ray(ray).is_empty() or not space.intersect_shape(query, 1).is_empty():
+	query.exclude = [_player.get_rid(),item.get_rid()]
+	query.motion = destination-origin
+	if not space.intersect_shape(query,1).is_empty() or space.cast_motion(query)[0] < 1.0:
 		_notify("这里空间不足，找一块空地再放下")
 		return
-	_carried.global_position = Vector3(destination.x, 0.23, destination.z)
-	_carried.collision_layer = 1
-	_carried.show()
-	_clear_carry()
+	item.release_at(destination,_player.velocity*0.45+direction*0.25)
+	_player.inventory.slots[_player.inventory.selected] = null
+	_refresh_inventory()
 
 
 func _deliver() -> void:
-	var title := String(_carried.get_meta("title"))
-	_delivered.append(_carried)
-	_clear_carry()
+	var pack := _player.inventory
+	var names: Array[String] = []
+	for i in pack.slots.size():
+		var item := pack.slots[i]
+		if item != null and item in _warehouse.objectives:
+			_delivered.append(item)
+			names.append(item.title)
+			pack.slots[i] = null
+	if names.is_empty():
+		return
+	_refresh_inventory()
 	if _delivered.size() == _warehouse.objectives.size():
 		_completed = true
 		_player.active = false
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		_hud.finish(int((Time.get_ticks_msec() - _started_at) / 1000.0))
 	else:
-		_notify(title + " 已交付")
+		_notify("、".join(names)+" 已交付")
 
 
-func _clear_carry() -> void:
-	_carried = null
-	_player.set_carrying(false)
+func _refresh_inventory(pickup := false) -> void:
+	_player.refresh_item(pickup)
 	_update_tasks()
 
 
 func _update_tasks() -> void:
 	var checklist: Array[String] = []
-	for item: StaticBody3D in _warehouse.objectives:
-		var state := "已交付" if _delivered.has(item) else "待交付"
-		checklist.append("%s   %s" % [state, item.get_meta("title")])
-	var held_title := String(_carried.get_meta("title")) if _carried != null else ""
-	_hud.tasks(_delivered.size(), _warehouse.objectives.size(), held_title, "\n".join(checklist))
+	for item in _warehouse.objectives:
+		var state := "已交付" if _delivered.has(item) else ("携带中" if item.stowed else "待交付")
+		checklist.append("%s   %s" % [state,item.title])
+	var held_title := ""
+	if _carried != null:
+		held_title = "%s · %s · %.1f kg" % [_carried.title,"双手" if _carried.two_handed() else "单手",_carried.mass]
+	_hud.tasks(_delivered.size(), _warehouse.objectives.size(), held_title, "
+".join(checklist))
+	_hud.inventory(_player.inventory)
 
 
 func _notify(message: String) -> void:

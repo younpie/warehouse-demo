@@ -6,6 +6,7 @@ const RoundedBox = preload("res://rounded_box.gd")
 const Palette = preload("res://warehouse_palette.gd")
 const Lighting = preload("res://warehouse_lighting.gd")
 const Art = preload("res://warehouse_art.gd")
+const Pickup = preload("res://pickup.gd")
 const Explorer = preload("res://player.gd")
 const Prefabs = preload("res://art/assets/prefabs/industrial_prefabs.gd")
 
@@ -17,7 +18,7 @@ const CONSOLE_POSITION := Vector3(1.58, 0.0, -1.4)
 var console: StaticBody3D
 var cameras: Array[Camera3D] = []
 var layout: Layout
-var objectives: Array[StaticBody3D] = []
+var objectives: Array[Pickup] = []
 var facility_lights_on := false
 var preview_workers: Array[StaticBody3D] = []
 
@@ -71,8 +72,8 @@ func build(map_layout: Layout = null) -> void:
 		_art.decorate_room(layout, cell)
 		_art.finish_room()
 	_ceiling_lights.append_array(_art.fixture_lights)
-	_build_objective(layout.objective_rooms[0], layout.objective_offsets[layout.objective_rooms[0]], "蓝色冷藏箱", Color("#3997c9"))
-	_build_objective(layout.objective_rooms[1], layout.objective_offsets[layout.objective_rooms[1]], "黄色样本箱", Color("#d6a343"))
+	_build_objective(layout.objective_rooms[0], layout.objective_offsets[layout.objective_rooms[0]], "蓝色冷藏箱", Color("#3997c9"), 9.0)
+	_build_objective(layout.objective_rooms[1], layout.objective_offsets[layout.objective_rooms[1]], "黄色样本箱", Color("#d6a343"), 7.0)
 	for cell in layout.camera_rooms:
 		_add_camera(cell)
 	set_facility_lights(facility_lights_on)
@@ -521,7 +522,11 @@ func _shelf(point: Vector3) -> bool:
 	var body := StaticBody3D.new()
 	body.position = point
 	add_child(body)
-	_box_collision(body, Vector3(2.56, 2.45, 0.95), Vector3.UP * 1.225)
+	# Leave the bays open for pickup rays and falling supplies.
+	for height in [0.213,0.942,1.67,2.45]:
+		_box_collision(body,Vector3(2.56,0.055,0.95),Vector3.UP*(height-0.0275))
+	for x in [-1.245,0.0,1.245]:
+		_box_collision(body,Vector3(0.066,2.45,0.95),Vector3(x,1.225,0))
 	body.set_meta("asset_kind", "container")
 	body.set_meta("title", "货架")
 	return true
@@ -580,28 +585,20 @@ func _pipe_section(point: Vector3, axis: Vector3, length: float, radius: float, 
 	add_child(instance)
 
 
-func _build_objective(cell: Vector2i, offset: Vector3, title: String, tint: Color) -> void:
+func _build_objective(cell: Vector2i, offset: Vector3, title: String, tint: Color, kg: float) -> void:
 	var point := Layout.center(cell) + offset
 	_solid(point + Vector3.UP * 0.16, Vector3(1.26, 0.32, 1.22), _wood)
 	_mesh_box(point + Vector3.UP * 0.014, Vector3(1.72, 0.015, 1.63), _hazard)
 	var surface := Palette.textured("enamel_chipped", tint, 0.78, 0.88, 0.12, 0.23)
 	surface.emission = tint
 	surface.emission_energy_multiplier = 0.13
-	var box := StaticBody3D.new()
-	box.position = point + Vector3.UP * 0.53
-	add_child(box)
-	var model_size := Vector3(0.58, 0.42, 0.48)
-	var visual := _art.assets.visual("psx_military_ammo_box", model_size)
-	visual.position.y = -model_size.y * 0.5
+	var box := Pickup.new()
+	var visual := _art.assets.visual("psx_military_ammo_box",Vector3(0.58,0.42,0.48))
 	visual.material_override = surface
-	box.add_child(visual)
-	_box_collision(box, model_size)
-	box.set_meta("title", title)
-	box.set_meta("surface", surface)
-	box.set_meta("asset_kind", "pickup")
-	box.set_meta("asset_id", "psx_military_ammo_box")
-	box.set_meta("asset_mesh", visual.mesh)
-	box.set_meta("asset_scale", visual.scale)
+	box.configure("psx_military_ammo_box",title,kg,visual)
+	box.position = point + Vector3.UP*(0.33+box.size.y*0.5)
+	box.set_meta("surface",surface)
+	add_child(box)
 	var label := _sign(title, box.position + Vector3.UP * 0.35, Vector3.BACK, 0.0032, tint.lightened(0.52))
 	_mesh_box(Vector3(0.0, 0.032, 0.249), Vector3(0.21, 0.14, 0.022), _palette.paper, box, 0.012)
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED

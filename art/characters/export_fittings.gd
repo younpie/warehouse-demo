@@ -22,7 +22,7 @@ func _export() -> void:
 		if not item.is_visible_in_tree() or item.name.begins_with("BootContact"):
 			continue
 		if item.name in ["PaddedJacket","StormCape","SealedCollar","HoodCloth","ToolBelt","HipTrousers",
-			"Sleeve","SleeveFold","BaggyThigh","BaggyShin","RubberSole","BootBody"]:
+			"Sleeve","SleeveFold","BaggyThigh","BaggyShin","RubberSole","BootBody","BootShaft","VisorRim","DarkGreenGlass"]:
 			continue
 		var copy := MeshInstance3D.new()
 		copy.name = item.name

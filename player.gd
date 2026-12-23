@@ -5,8 +5,16 @@ const Worker = preload("res://art/characters/bio_worker.gd")
 const BODY_LAYER := 19
 const HANDS_LAYER := 18
 const STAND_HEIGHT := 1.76
+const STAND_EYE_HEIGHT := 1.59
 const CROUCH_HEIGHT := 1.41
 const SPEED := 3.6
+const RUN_SPEED := 4.5
+const JUMP_SPEED := 2.85
+const Pickup = preload("res://pickup.gd")
+const Inventory = preload("res://inventory.gd")
+var inventory := Inventory.new()
+var _two_handed := false
+var _hand_fill := OmniLight3D.new()
 const MOUSE_SENSITIVITY := 0.0024
 const FLASHLIGHT_RANGE := 16.0
 const FLASHLIGHT_HALF_ANGLE := 46.0
@@ -18,9 +26,12 @@ const FLASHLIGHT_HAZE := preload("res://flashlight_haze.gdshader")
 var avatar: Worker
 var _collision: CollisionShape3D
 var _crouched := false
+var _grip := Node3D.new()
 var _hands: Array[Node3D] = []
 var _tool: Node3D
 var _guards: Array[Node3D] = []
+var _palms: Array[MeshInstance3D] = []
+var _grasp: Array[Mesh] = [null,null]
 signal illumination_changed(level: float)
 
 var active := true
@@ -49,11 +60,11 @@ func _ready() -> void:
 	avatar.set_render_layer(BODY_LAYER)
 
 	_head = Node3D.new()
-	_head.position.y = 1.62
+	_head.position.y = STAND_EYE_HEIGHT
 	add_child(_head)
 
 	camera = Camera3D.new()
-	camera.fov = 78.0
+	camera.fov = 65.0
 	camera.near = 0.05
 	_head.add_child(camera)
 	camera.make_current()
@@ -64,6 +75,15 @@ func _ready() -> void:
 	flashlight.hide()
 	flashlight.shadow_caster_mask &= ~(1 << (BODY_LAYER-1))
 	camera.add_child(flashlight)
+	# Keep the near view model out of the high intensity exploration beam.
+	_hand_fill.light_cull_mask = 1 << (HANDS_LAYER-1)
+	_hand_fill.omni_range = 0.95
+	_hand_fill.light_color = flashlight.light_color
+	_hand_fill.light_energy = 0.46
+	_hand_fill.light_specular = 0.1
+	_hand_fill.hide()
+	_hand_fill.position = flashlight.position
+	_grip.add_child(_hand_fill)
 	_create_beam_haze()
 	var contour := MeshInstance3D.new()
 	contour.name = "VisorContour"
@@ -101,10 +121,11 @@ func _ready() -> void:
 	held_box.layers = 1 << (HANDS_LAYER-1)
 	held_box.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	held_box.hide()
-	camera.add_child(held_box)
+	camera.add_child(_grip)
+	_grip.add_child(held_box)
 	for side in ["L","R"]:
 		var hand := Node3D.new()
-		camera.add_child(hand)
+		_grip.add_child(hand)
 		_hands.append(hand)
 		var guard := Node3D.new()
 		hand.add_child(guard)
@@ -118,6 +139,8 @@ func _ready() -> void:
 						copy.position.y += 0.255
 					else:
 						hand.add_child(copy)
+					if copy.name == "GlovePalm":
+						_palms.append(copy)
 					if copy.name == "HandheldFlashlight":
 						_tool = copy
 		for mesh_part: MeshInstance3D in hand.find_children("*","MeshInstance3D",true,false):
@@ -126,29 +149,66 @@ func _ready() -> void:
 	_refresh_hands()
 
 
-func set_carrying(enabled: bool) -> void:
-	held_box.visible = enabled
-	if enabled:
-		avatar.set_cargo_mesh(held_box.mesh,held_box.material_override,held_box.scale*2)
+func refresh_item(pickup := false) -> void:
+	var item := inventory.current()
+	_two_handed = item != null and item.two_handed()
+	held_box.visible = item != null
+	if item != null:
+		held_box.material_override = item.visual.material_override
+		held_box.mesh = item.visual.mesh
+		var factor := minf(0.56,(0.29 if _two_handed else 0.155)/item.size[item.size.max_axis_index()])
+		held_box.scale = item.visual.scale*factor
+		var center := Vector3(0,-0.182,-0.62) if _two_handed else Vector3(-0.215,-0.158,-0.53)
+		held_box.position = center+item.visual.position*factor
+		for i in (2 if _two_handed else 1):
+			_grasp[i] = Worker.Glove.new().build(i*2-1,item.size.z*factor*1000)
+		avatar.set_cargo_mesh(held_box.mesh,held_box.material_override,item.visual.scale)
+	avatar.set_carrying(item != null,_two_handed)
+	if pickup:
 		avatar.play_action("pickup")
-	avatar.set_carrying(enabled)
 	_refresh_hands()
 
 
+func movement_speed(crouching: bool, running: bool) -> float:
+	var base := 1.6 if crouching else (RUN_SPEED if running else SPEED)
+	return base*(1.0-0.45*inventory.overload())
+
+
+func jump_speed() -> float:
+	return JUMP_SPEED*(1.0-0.4*inventory.overload())
+
+
 func _refresh_hands() -> void:
-	_tool.visible = flashlight.visible and not held_box.visible
-	_hands[0].visible = held_box.visible
-	_hands[1].visible = held_box.visible or _tool.visible
+	_hand_fill.visible = held_box.visible and flashlight.visible
 	if held_box.visible:
-		var half_width := held_box.get_aabb().size.x*held_box.scale.x*0.5
-		for i in 2:
-			var side := i*2-1
-			_hands[i].position = Vector3(side*(half_width+0.038),-0.291,-0.52)
-			_hands[i].basis = Basis(Vector3.RIGHT,PI/2)*Basis(Vector3.UP,side*PI/2)
+		flashlight.light_cull_mask &= ~held_box.layers
 	else:
-		_hands[1].position = Vector3(0.29,-0.284,-0.49)
-		_hands[1].basis = Basis(Vector3.UP,PI/2)*Basis(Vector3.RIGHT,1.38)
-	_guards[1].basis = Basis.IDENTITY if held_box.visible else _hands[1].basis.inverse()*Basis(Vector3.RIGHT,2.15)
+		flashlight.light_cull_mask |= held_box.layers
+	_tool.visible = flashlight.visible and not _two_handed
+	_hands[0].visible = held_box.visible
+	_hands[1].visible = _two_handed or _tool.visible
+	if held_box.visible:
+		var bounds := held_box.get_aabb()
+		var center := held_box.position+bounds.get_center()*held_box.scale
+		var half := bounds.size*held_box.scale*0.5
+		for i in (2 if _two_handed else 1):
+			var side := i*2-1
+			var edge := center+Vector3(side*(half.x+0.027),-minf(half.y*0.34,0.035),half.z+0.043)
+			_pose_wrist(i,edge,_grasp[i])
+	if _tool.visible:
+		_pose_wrist(1,Vector3(0.283,-0.224,-0.482),avatar.torch_glove)
+
+
+func _pose_wrist(i: int, wrist: Vector3, mesh: Mesh) -> void:
+	var side := i*2-1
+	var hand := _hands[i]
+	_palms[i].mesh = mesh
+	hand.position = wrist
+	# Thumb up, palm inward. Aim the sleeve back toward the elbow independently.
+	hand.basis = Basis(Vector3.UP*side,Vector3.BACK,Vector3.RIGHT*side)
+	var elbow := Vector3(side*0.46,-0.50,-0.15)
+	var toward_elbow := (elbow-wrist).normalized()
+	_guards[i].basis = hand.basis.inverse()*Basis(Quaternion(Vector3.UP,toward_elbow))
 
 
 func _make_flashlight_beam() -> SpotLight3D:
@@ -306,22 +366,49 @@ func _physics_process(delta: float) -> void:
 		direction = transform.basis * Vector3(movement.x, 0.0, movement.y)
 		_set_crouch(Input.is_action_pressed("crouch"))
 		if is_on_floor() and not _crouched and Input.is_action_just_pressed("jump"):
-			velocity.y = 3.6
-	var sprinting := not _crouched and not held_box.visible and Input.is_action_pressed("sprint")
-	var speed := 1.6 if _crouched else (5.2 if sprinting else SPEED)
-	velocity.x = direction.x * speed
-	velocity.z = direction.z * speed
-	_head.position.y = move_toward(_head.position.y,1.24 if _crouched else 1.62,delta*2.8)
+			velocity.y = jump_speed()
+	var sprinting := not _crouched and not _two_handed and Input.is_action_pressed("sprint")
+	var speed := movement_speed(_crouched,sprinting)
+	# Preserve takeoff momentum. Releasing input in flight only adds light drag.
+	var horizontal := Vector2(velocity.x,velocity.z)
+	var rate := 34.0 if direction.is_zero_approx() else 28.0
+	if not is_on_floor():
+		rate = 0.8 if direction.is_zero_approx() else 7.0
+	horizontal = horizontal.move_toward(Vector2(direction.x,direction.z)*speed,rate*delta)
+	if not active or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		horizontal = Vector2.ZERO
+	velocity.x = horizontal.x
+	velocity.z = horizontal.y
+	_head.position.y = move_toward(_head.position.y,1.24 if _crouched else STAND_EYE_HEIGHT,delta*2.8)
 	if not is_on_floor():
 		velocity.y -= _gravity * delta
 	move_and_slide()
 	for index in get_slide_collision_count():
 		var collision := get_slide_collision(index)
 		var body := collision.get_collider() as RigidBody3D
+		if body is Pickup and direction.dot(-collision.get_normal()) > 0.1:
+			# Nudge loose supplies along the floor without launching light items.
+			var away := -collision.get_normal().slide(Vector3.UP).normalized()
+			if body.linear_velocity.dot(away)<1.6:
+				body.apply_central_impulse(away*minf(body.mass*7.0,26.0)*delta)
 		if body != null and body.get_meta("asset_kind", "") == "pushable" and direction.dot(-collision.get_normal()) > 0.1:
 			body.apply_central_impulse(-collision.get_normal().slide(Vector3.UP).normalized() * 230.0 * delta)
 	# Let the gaze lead the torso on turns, preserving the camera's absolute yaw.
 	avatar.rotation.y = clampf(lerp_angle(avatar.rotation.y,0,1.0-exp(-delta*9)), -0.74, 0.74)
 	avatar.set_look(_head.rotation.x,-avatar.rotation.y)
-	avatar.set_motion(Vector2(velocity.x,velocity.z).length(),sprinting,_crouched,is_on_floor())
+	avatar.set_motion(Vector2(velocity.x,velocity.z).length(),sprinting,_crouched,is_on_floor(),velocity.y)
+	if avatar.animator.current_animation == &"jump" or avatar.animator.current_animation == &"jump_right":
+		avatar.animator.speed_scale = 3.6/jump_speed()
+	# Move hands and held items together. Keep camera and beam aim steady.
+	var sway := Vector3.ZERO
+	var phase := avatar.animator.current_animation_position
+	match avatar.animator.current_animation:
+		&"run":
+			var angle := TAU*phase/avatar.animator.current_animation_length
+			sway = Vector3(0.015*sin(angle),-0.015+0.011*cos(2.0*angle),0.013*cos(angle))
+		&"jump", &"jump_right":
+			sway.y = -0.008*velocity.y
+		&"land":
+			sway.y = -0.035*sin(PI*phase/avatar.animator.current_animation_length)
+	_grip.position = _grip.position.lerp(sway,1.0-exp(-delta*24.0))
 	_update_flashlight_exposure(delta)

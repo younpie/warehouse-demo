@@ -116,7 +116,7 @@ func _check_scene(seed: int) -> void:
 	_expect(workers.size()==2, "seed %d two preview workers" % seed)
 	for worker in workers:
 		var model = worker.get_node("BioRecoveryWorker")
-		_expect(model.rig.get_bone_count()==15 and model.animator.get_animation_list().size()==11,"worker rig and actions")
+		_expect(model.rig.get_bone_count()==15 and model.animator.get_animation_list().size()==13 and model.animator.has_animation("jump_right"),"worker rig and actions")
 		for module in model.MODULES:
 			_expect(model.rig.has_node(module),"worker module "+module)
 	_expect(not camera.get_cull_mask_value(19),"local hood is excluded from first person")
@@ -184,7 +184,7 @@ func _check_scene(seed: int) -> void:
 	_expect(grade.get_shader_parameter("visor") == true,"exploration restores visor")
 
 	for index in world.objectives.size():
-		var objective: StaticBody3D = world.objectives[index]
+		var objective: RigidBody3D = world.objectives[index]
 		var cell := layout.objective_rooms[index]
 		var approach := Layout.center(cell).lerp(objective.global_position, 0.43)
 		approach.y = 0.04
