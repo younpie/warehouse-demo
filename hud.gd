@@ -77,7 +77,7 @@ func exploration(location: String, has_light: bool, facility_lights_on: bool, mo
 	_location.text = location
 	var flashlight_status := "手电开启" if has_light else "手电关闭"
 	_status.text = "%s   ·   %s" % [_facility_status(facility_lights_on), flashlight_status]
-	_keys.text = "WASD 移动  ·  Shift 跑  ·  Ctrl 蹲  ·  空格 跳  ·  E 交互  ·  F 手电  ·  G 放下  ·  L 场灯  ·  R 重开  ·  Esc 释放鼠标"
+	_keys.text = "WASD 移动  ·  Shift 跑  ·  Ctrl 蹲  ·  空格 跳  ·  E 交互  ·  F 手电  ·  Q 探测  ·  G 放下  ·  L 场灯  ·  R 重开  ·  Esc 释放鼠标"
 	if not mouse_captured:
 		_keys.text = "点击画面继续"
 	_reticle.visible = mouse_captured

@@ -5,6 +5,7 @@ const Door = preload("res://warehouse_door.gd")
 const Layout = preload("res://warehouse_layout.gd")
 const Explorer = preload("res://player.gd")
 const Overlay = preload("res://hud.gd")
+const SoundBridge = preload("res://sound_bridge.gd")
 const ScreenStyle = preload("res://warehouse_screen.tscn")
 
 const INTERACTION_DISTANCE := 2.55
@@ -13,6 +14,8 @@ const SPAWN := Vector3(0, 0.04, 3.14)
 
 @export var generation_seed: int = -1
 @export var show_worker_preview := true
+## Audio is an optional component; set false to boot the demo without it.
+@export var enable_audio := true
 
 var _warehouse: Warehouse
 var _player: Explorer
@@ -28,6 +31,7 @@ var _started_at: int
 var _message := ""
 var _message_until := 0
 var _drop_shape := BoxShape3D.new()
+var _sound: SoundBridge = null
 
 
 func _ready() -> void:
@@ -55,8 +59,21 @@ func _ready() -> void:
 
 	_player.capture_mouse()
 	_started_at = Time.get_ticks_msec()
+	_setup_audio()
 	if show_worker_preview:
 		_spawn_worker_preview.call_deferred()
+
+
+## The audio component stays unaware of the game; this bridge maps world state
+## to its event vocabulary and can be removed without touching the rest.
+func _setup_audio() -> void:
+	_sound = SoundBridge.new()
+	_sound.name = "SoundBridge"
+	add_child(_sound)
+	_sound.setup(_warehouse,_player,_warehouse.layout.seed_value,_player.camera)
+	if not enable_audio:
+		_sound.enabled = false
+	_player.sound = _sound
 
 
 func _spawn_worker_preview() -> void:
@@ -124,6 +141,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		var enabled := not _warehouse.facility_lights_on
 		_warehouse.set_facility_lights(enabled)
 		_player.set_facility_lights(enabled)
+		if _sound != null:
+			_sound.facility(_player.global_position,enabled)
 		if _camera_index >= 0:
 			_select_camera(_camera_index)
 		return
@@ -198,9 +217,13 @@ func _interaction_hint() -> String:
 func _interact() -> void:
 	if _target is Door:
 		_target.open()
+		if _sound != null:
+			_sound.door((_target as Node3D).global_position,true)
 		return
 	if _target == _warehouse.console:
 		_player.active = false
+		if _sound != null:
+			_sound.console_enter(_warehouse.console.global_position)
 		_select_camera(_last_camera)
 	elif _carried == null and _warehouse.objectives.has(_target):
 		_pick_up(_target as StaticBody3D)
@@ -208,6 +231,8 @@ func _interact() -> void:
 		var kind := String(_target.get_meta("asset_kind", ""))
 		if kind == "container" and not _target.get_meta("searched", false):
 			_target.set_meta("searched", true)
+			if _sound != null:
+				_sound.search((_target as Node3D).global_position)
 			_notify("只有废旧零件，未发现任务物品")
 		elif kind == "equipment":
 			_notify("设备供电正常" if _warehouse.facility_lights_on else "设备当前无供电")
@@ -220,6 +245,9 @@ func _select_camera(index: int) -> void:
 	_warehouse.cameras[index].make_current()
 	_hud.monitor(index, _warehouse.layout.rooms[_warehouse.layout.camera_rooms[index]], _warehouse.facility_lights_on)
 	_hud.prompt("")
+	if _sound != null:
+		_sound.camera_switch(_warehouse.cameras[index].global_position)
+		_sound.set_listener(_warehouse.cameras[index])
 
 
 func _leave_monitor() -> void:
@@ -227,6 +255,9 @@ func _leave_monitor() -> void:
 	_camera_index = -1
 	_player.camera.make_current()
 	_player.active = true
+	if _sound != null:
+		_sound.console_exit(_player.global_position)
+		_sound.set_listener(_player.camera)
 
 
 func _pick_up(item: StaticBody3D) -> void:
@@ -240,6 +271,8 @@ func _pick_up(item: StaticBody3D) -> void:
 		_player.held_box.position.y = -0.34
 	_player.set_carrying(true)
 	_update_tasks()
+	if _sound != null:
+		_sound.pickup(item.global_position)
 	_notify("带回交接区的绿色地垫")
 
 
@@ -259,12 +292,16 @@ func _drop() -> void:
 	_carried.global_position = Vector3(destination.x, 0.23, destination.z)
 	_carried.collision_layer = 1
 	_carried.show()
+	if _sound != null:
+		_sound.drop(_carried.global_position)
 	_clear_carry()
 
 
 func _deliver() -> void:
 	var title := String(_carried.get_meta("title"))
 	_delivered.append(_carried)
+	if _sound != null:
+		_sound.deliver(_carried.global_position)
 	_clear_carry()
 	if _delivered.size() == _warehouse.objectives.size():
 		_completed = true

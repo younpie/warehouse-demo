@@ -34,6 +34,9 @@ var _facility_lights_on := false
 var _local_mist := false
 var _ignore_mouse_until := 0
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
+## Optional host bridge (res://sound_bridge.gd). Kept as a plain reference so the
+## character stays usable without the audio component.
+var sound = null
 
 
 func _ready() -> void:
@@ -133,6 +136,19 @@ func set_carrying(enabled: bool) -> void:
 		avatar.play_action("pickup")
 	avatar.set_carrying(enabled)
 	_refresh_hands()
+
+
+## Read-only gait queries used by the audio bridge.
+func is_crouched() -> bool:
+	return _crouched
+
+
+func is_carrying() -> bool:
+	return held_box != null and held_box.visible
+
+
+func is_sprinting() -> bool:
+	return not _crouched and not held_box.visible and Input.is_action_pressed("sprint")
 
 
 func _refresh_hands() -> void:
@@ -240,6 +256,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		avatar.rotation.y += event.screen_relative.x * MOUSE_SENSITIVITY
 		rotate_y(-event.screen_relative.x * MOUSE_SENSITIVITY)
 		_head.rotation.x = clampf(_head.rotation.x - event.screen_relative.y * MOUSE_SENSITIVITY, -1.45, 1.45)
+	if event.is_action_pressed("probe"):
+		if sound != null:
+			sound.probe(global_position,"medium")
+		return
 
 
 func _set_crouch(enabled: bool) -> void:
@@ -273,12 +293,16 @@ func toggle_fall() -> void:
 		camera.transform = Transform3D.IDENTITY
 		camera.set_cull_mask_value(BODY_LAYER,false)
 		set_flashlight(_saved_light)
+		if sound != null:
+			sound.recover(global_position)
 		return
 	fallen = true
 	active = false
 	_saved_light = flashlight.visible
 	set_flashlight(false)
 	camera.set_cull_mask_value(BODY_LAYER,true)
+	if sound != null:
+		sound.fall(global_position)
 	# Keep the controller at the recovery point without trapping its own bones.
 	avatar.start_ragdoll(velocity*3.0 - global_basis.z*16.0 + global_basis.x*4.0)
 	avatar.ragdoll.physical_bones_add_collision_exception(get_rid())
@@ -314,14 +338,22 @@ func _physics_process(delta: float) -> void:
 	_head.position.y = move_toward(_head.position.y,1.24 if _crouched else 1.62,delta*2.8)
 	if not is_on_floor():
 		velocity.y -= _gravity * delta
+	var grounded_before := is_on_floor()
 	move_and_slide()
 	for index in get_slide_collision_count():
 		var collision := get_slide_collision(index)
 		var body := collision.get_collider() as RigidBody3D
 		if body != null and body.get_meta("asset_kind", "") == "pushable" and direction.dot(-collision.get_normal()) > 0.1:
 			body.apply_central_impulse(-collision.get_normal().slide(Vector3.UP).normalized() * 230.0 * delta)
+			if sound != null:
+				sound.push(body)
 	# Let the gaze lead the torso on turns, preserving the camera's absolute yaw.
 	avatar.rotation.y = clampf(lerp_angle(avatar.rotation.y,0,1.0-exp(-delta*9)), -0.74, 0.74)
 	avatar.set_look(_head.rotation.x,-avatar.rotation.y)
 	avatar.set_motion(Vector2(velocity.x,velocity.z).length(),sprinting,_crouched,is_on_floor())
 	_update_flashlight_exposure(delta)
+	if sound != null:
+		if is_on_floor() and not grounded_before:
+			sound.land(global_position)
+		sound.step(global_position,delta)
+		sound.push_prune()

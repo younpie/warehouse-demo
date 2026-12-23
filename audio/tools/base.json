@@ -1,0 +1,116 @@
+{
+  "schema_version": "0.1",
+  "project": {
+    "name": "地下仓储区 · 音效系统",
+    "engine_agnostic": true,
+    "current_host": "Godot 4.8 / GL Compatibility (仅背景信息，不作为依赖)",
+    "brief": "断电地下仓储区的第一人称恐怖探索 Demo；在有限信息中用大量回声营造空间感与压迫感，发声既是探测手段也是暴露风险。",
+    "design_note": "本文件为建议默认契约。所有数值、样本命名与事件列表均可由承接方扩展或替换；核心不变的是事件驱动、声学标签化、分层覆盖与缺失回退。"
+  },
+  "contract": {
+    "event_fields": {
+      "event_id": { "type": "string", "required": true },
+      "category": { "type": "enum", "required": true, "values": ["movement", "probe", "interaction", "ambience", "state", "future"] },
+      "surface_family": { "type": "string", "required": false, "note": "未知值回退到 generic_surface" },
+      "room_acoustics": { "type": "string", "required": false, "note": "未知值回退到 small_room" },
+      "intensity": { "type": "float", "required": false, "min": 0.0, "max": 1.0, "default": 0.5 },
+      "position": { "type": "vec3", "required": false, "unit": "meter", "note": "环境信标可留空由系统随机" },
+      "tags": { "type": "string[]", "required": false, "note": "未知标签必须忽略，不报错" },
+      "noise_level": { "type": "float", "required": false, "min": 0.0, "max": 1.0, "note": "可由事件规则推导或实例覆盖" },
+      "exposure_radius": { "type": "float", "required": false, "unit": "meter", "note": "与探测半径解耦，可独立调平衡" },
+      "priority": { "type": "int", "required": false, "default": 5, "note": "并发预算不足时高优先级保留" }
+    },
+    "fallback_chain": ["event_exact", "event_family_default", "family_default", "generic_default"],
+    "parameter_override_order": ["global_default", "room_acoustics_template", "surface_family_override", "event_instance_override"],
+    "noise_bus": {
+      "broadcast_on_every_sound": true,
+      "payload": ["event_id", "position", "noise_level", "exposure_radius", "timestamp"],
+      "consumers": ["audio_exposure_model", "future_ai_hearing", "future_echo_visualization"]
+    },
+    "randomness": {
+      "deterministic": true,
+      "seed_source": "seed + event_counter",
+      "jitter": { "reflection_time_ratio": 0.08, "reflection_gain_db": 2.0 }
+    },
+    "budget_defaults": {
+      "max_active_echo_instances": 12,
+      "max_early_reflection_taps_total": 48,
+      "max_concurrent_ambient_beacons": 2,
+      "culling": ["distance", "occlusion", "priority"]
+    }
+  },
+  "surface_families": {
+    "concrete": { "typical": ["混凝土墙/地/顶"], "hint": "硬、钝、中性中低频反射，地下空间底色", "rt60_scale": 1.0, "brightness": 0.45, "footstep_variants": 4, "fallback_sample": "sfx_concrete_footstep_v01_walk.wav" },
+    "painted_metal": { "typical": ["磨损漆面钢板", "滑门", "货架", "设备外壳", "任务货箱"], "hint": "较亮、带轻微薄板共振", "rt60_scale": 1.05, "brightness": 0.70, "footstep_variants": 3, "fallback_sample": "sfx_painted_metal_footstep_v01_walk.wav" },
+    "grate": { "typical": ["金属格栅走道", "排水盖板"], "hint": "空洞、碎、高频点状反射与轻微咯吱", "rt60_scale": 0.85, "brightness": 0.85, "footstep_variants": 4, "fallback_sample": "sfx_grate_footstep_v01_walk.wav" },
+    "wet": { "typical": ["潮湿地面", "湿墙", "雾区"], "hint": "黏、中频略闷、高频湿亮带短拖尾", "rt60_scale": 1.10, "brightness": 0.55, "footstep_variants": 4, "fallback_sample": "sfx_wet_footstep_v01_walk.wav" },
+    "water": { "typical": ["浅水洼", "积水"], "hint": "溅、滴、扩散快，环境反射被吸收", "rt60_scale": 0.80, "brightness": 0.75, "footstep_variants": 4, "fallback_sample": "sfx_water_footstep_v01_walk.wav" },
+    "wood": { "typical": ["木质托盘", "货箱"], "hint": "温钝低沉、空心敲击感", "rt60_scale": 0.90, "brightness": 0.35, "footstep_variants": 3, "fallback_sample": "sfx_wood_footstep_v01_walk.wav" },
+    "rubber": { "typical": ["防化服靴底", "橡胶垫", "密封条"], "hint": "吸震、闷、几乎不产生高频反射", "rt60_scale": 0.75, "brightness": 0.20, "footstep_variants": 3, "fallback_sample": "sfx_rubber_footstep_v01_walk.wav" },
+    "rust": { "typical": ["铁锈管", "旧支架", "油桶"], "hint": "粗糙干涩、摩擦与不规则共振", "rt60_scale": 0.95, "brightness": 0.50, "footstep_variants": 2, "fallback_sample": "sfx_rust_push_object_v01.wav" },
+    "paper": { "typical": ["标签", "纸质包装"], "hint": "轻薄脆，仅极近距离可闻", "rt60_scale": 0.65, "brightness": 0.80, "footstep_variants": 2, "fallback_sample": "sfx_paper_container_search_v01.wav" },
+    "generic_surface": { "typical": ["未知材质回退"], "hint": "中性干声 + 当前房间模板混响", "rt60_scale": 1.0, "brightness": 0.5, "footstep_variants": 2, "fallback_sample": "sfx_concrete_footstep_v01_walk.wav" }
+  },
+  "room_acoustics": {
+    "small_room": { "hint": "8×8 米标准仓储室", "rt60_range": [0.6, 1.0], "early_taps": [3, 6], "early_window_ms": [10, 90], "tail_scale": 0.8, "lowpass_hz": 6500, "beacon_density": 0.5 },
+    "corridor": { "hint": "窄长通道、拐角与交叉口", "rt60_range": [0.5, 1.1], "early_taps": [4, 8], "early_window_ms": [15, 120], "tail_scale": 0.7, "lowpass_hz": 5500, "beacon_density": 0.4 },
+    "hall": { "hint": "打通的大空间 / 高顶区域", "rt60_range": [1.4, 2.4], "early_taps": [2, 5], "early_window_ms": [25, 140], "tail_scale": 1.5, "lowpass_hz": 7500, "beacon_density": 0.3 },
+    "damp_chamber": { "hint": "潮湿 / 带雾房间", "rt60_range": [0.8, 1.5], "early_taps": [3, 5], "early_window_ms": [15, 100], "tail_scale": 1.2, "lowpass_hz": 4200, "beacon_density": 1.2 },
+    "depot": { "hint": "交接控制室，监控台与设备嗡鸣", "rt60_range": [0.7, 1.2], "early_taps": [3, 5], "early_window_ms": [12, 95], "tail_scale": 0.9, "lowpass_hz": 6000, "beacon_density": 0.4 }
+  },
+  "events": {
+    "footstep": { "category": "movement", "tier": "P0", "default_surface": "concrete", "intensity_by_tag": { "crouch": 0.18, "walk": 0.45, "sprint": 0.85, "carry": 0.60 }, "noise_level_by_tag": { "crouch": 0.08, "walk": 0.38, "sprint": 0.80, "carry": 0.52 }, "exposure_radius_by_tag": { "crouch": 1.5, "walk": 6.0, "sprint": 14.0, "carry": 8.0 }, "sample_pattern": "sfx_{surface_family}_footstep_v{variant}_{tag}.wav", "variants_per_family": 4, "note": "核心辨识事件，按 surface_family 切换" },
+    "jump_land": { "category": "movement", "tier": "P0", "default_surface": "concrete", "intensity": 0.65, "noise_level": 0.55, "exposure_radius": 9.0, "sample_pattern": "sfx_{surface_family}_jump_land_v{variant}.wav" },
+    "push_object": { "category": "movement", "tier": "P0", "default_surface": "rust", "intensity": 0.50, "noise_level": 0.50, "exposure_radius": 8.0, "loop": true, "tags": ["friction", "roll"] },
+    "probe_ping": { "category": "probe", "tier": "P0", "default_surface": "generic_surface", "intensity_by_tier": { "light": 0.35, "medium": 0.65, "strong": 1.0 }, "noise_level_by_tier": { "light": 0.25, "medium": 0.60, "strong": 1.0 }, "exposure_radius_by_tier": { "light": 4.0, "medium": 11.0, "strong": 24.0 }, "echo_tail_scale_by_tier": { "light": 0.5, "medium": 1.0, "strong": 1.6 }, "variants": 3, "note": "主动发声，回声最丰富；探测半径与暴露半径可独立调整" },
+    "light_switch": { "category": "probe", "tier": "P1", "intensity": 0.85, "noise_level": 0.85, "exposure_radius": 18.0, "tags": ["facility_on", "facility_off"], "variants": 2, "note": "总闸继电器 + 全空间大回声 + 供电嗡鸣状态切换" },
+    "door_slide": { "category": "interaction", "tier": "P0", "default_surface": "painted_metal", "intensity": 0.60, "noise_level": 0.58, "exposure_radius": 10.0, "tags": ["open", "close"], "variants": 2, "note": "改变相邻房间声学耦合" },
+    "container_search": { "category": "interaction", "tier": "P1", "default_surface": "painted_metal", "intensity": 0.40, "noise_level": 0.35, "exposure_radius": 5.0, "variants": 2 },
+    "item_pickup": { "category": "interaction", "tier": "P0", "default_surface": "painted_metal", "intensity": 0.40, "noise_level": 0.30, "exposure_radius": 4.0 },
+    "item_drop": { "category": "interaction", "tier": "P0", "default_surface": "painted_metal", "intensity": 0.60, "noise_level": 0.55, "exposure_radius": 9.0 },
+    "item_deliver": { "category": "interaction", "tier": "P0", "default_surface": "painted_metal", "intensity": 0.50, "noise_level": 0.45, "exposure_radius": 7.0, "note": "克制确认感，不做胜利音乐" },
+    "console_enter": { "category": "interaction", "tier": "P1", "intensity": 0.35, "noise_level": 0.25, "exposure_radius": 3.0 },
+    "console_exit": { "category": "interaction", "tier": "P1", "intensity": 0.35, "noise_level": 0.25, "exposure_radius": 3.0 },
+    "camera_switch": { "category": "interaction", "tier": "P1", "intensity": 0.30, "noise_level": 0.20, "exposure_radius": 2.0 },
+    "fall_down": { "category": "state", "tier": "P1", "default_surface": "rubber", "intensity": 0.95, "noise_level": 0.95, "exposure_radius": 20.0, "tags": ["ragdoll"] },
+    "recover": { "category": "state", "tier": "P1", "default_surface": "rubber", "intensity": 0.55, "noise_level": 0.50, "exposure_radius": 8.0 },
+    "blackout_ambience": { "category": "ambience", "tier": "P1", "loop": true, "noise_level": 0.0, "exposure_radius": 0.0, "note": "极低电平氛围床，非节奏化" },
+    "facility_ambience": { "category": "ambience", "tier": "P1", "loop": true, "noise_level": 0.0, "exposure_radius": 0.0 },
+    "water_drip": { "category": "ambience", "tier": "P1", "default_surface": "water", "intensity": 0.25, "noise_level": 0.12, "exposure_radius": 2.0, "position": "random_in_damp_room", "variants": 3 },
+    "vent_hum": { "category": "ambience", "tier": "P1", "loop": false, "intensity": 0.20, "noise_level": 0.05, "exposure_radius": 1.0 },
+    "metal_creak": { "category": "ambience", "tier": "P1", "default_surface": "rust", "intensity": 0.35, "noise_level": 0.20, "exposure_radius": 4.0 },
+    "pipe_knock": { "category": "ambience", "tier": "P1", "default_surface": "rust", "intensity": 0.40, "noise_level": 0.28, "exposure_radius": 6.0 },
+    "distant_thud": { "category": "ambience", "tier": "P1", "intensity": 0.50, "noise_level": 0.30, "exposure_radius": 8.0, "note": "远处低信息量闷响，带长尾，不给方位" },
+    "electric_buzz": { "category": "ambience", "tier": "P1", "intensity": 0.20, "noise_level": 0.05, "exposure_radius": 1.0 },
+    "throw_object": { "category": "future", "tier": "P2", "default_surface": "concrete", "note": "预留：投石问路 / 声东击西" },
+    "impact_sound": { "category": "future", "tier": "P2", "default_surface": "concrete" },
+    "threat_footstep": { "category": "future", "tier": "P2", "fallback_to": "footstep", "note": "预留：威胁实体足音，复用材质声学染色" },
+    "threat_vocal": { "category": "future", "tier": "P2", "note": "预留：仅在足够近或主动探测到时可闻" },
+    "alarm": { "category": "future", "tier": "P2" },
+    "coop_voice": { "category": "future", "tier": "P2", "note": "预留：多人联机空间语音" }
+  },
+  "echo_recipes_reference": {
+    "note": "仅作起点，承接方可自由替换；所有值可在实例中覆盖",
+    "layers": [
+      { "name": "dry", "window_ms": [0, 150], "count": 1, "role": "事件类型、材质、力度、距离" },
+      { "name": "early_reflections", "window_ms": [10, 120], "count": [3, 8], "role": "近墙方位、通道宽窄、门洞状态", "spatialized": true },
+      { "name": "mid_reflections", "window_ms": [120, 400], "count": [2, 4], "role": "相邻房间耦合、拐角、纵深" },
+      { "name": "late_tail", "window_ms": [300, 1800], "count": 1, "role": "体积、湿润/金属感、未知感", "decorrelated_stereo": true }
+    ],
+    "examples": {
+      "crouch_step": { "dry_db": -18, "early_taps": 2, "tail_scale": 0.15 },
+      "walk_step": { "dry_db": -10, "early_taps": 4, "tail_scale": 0.6 },
+      "strong_probe": { "dry_db": -3, "early_taps": 8, "tail_scale": 1.6, "exposure_radius": 24.0 },
+      "door_slide": { "note": "开门后逐步增加相邻空间反射抽头并延长尾音" }
+    }
+  },
+  "delivery": {
+    "format": "48 kHz / 16-24 bit WAV mono dry (可选 OGG)",
+    "peak_dbfs": -6.0,
+    "true_peak_dbtp": -1.0,
+    "dry_reverb_max_ms": 40,
+    "naming": "sfx_{surface_family}_{event_id}_{variant}_{tier}.wav",
+    "required_outputs": ["样本包", "填充后的 audio_contract.json", "房间与材质参数表", "可选参考实现或伪代码", "样本清单与许可说明"],
+    "explicitly_out_of_scope": ["背景音乐", "连续配乐", "Jump Scare 尖叫", "语音旁白", "按房间编号/种子硬编码", "写死玩法触发逻辑"]
+  }
+}

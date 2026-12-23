@@ -1,0 +1,1697 @@
+{
+  "schema_version": "1.1",
+  "project": {
+    "name": "冷舱 / Hold 09",
+    "engine_agnostic": true,
+    "current_host": "Godot 4.8 / GL Compatibility (仅背景信息，不作为依赖)",
+    "brief": "断电仓储区，飞船货舱质感。",
+    "design_note": "本文件为建议默认契约。所有数值、样本命名与事件列表均可由承接方扩展或替换；核心不变的是事件驱动、声学标签化、分层覆盖与缺失回退。"
+  },
+  "contract": {
+    "event_fields": {
+      "event_id": {
+        "type": "string",
+        "required": true
+      },
+      "category": {
+        "type": "enum",
+        "required": true,
+        "values": [
+          "movement",
+          "probe",
+          "interaction",
+          "ambience",
+          "state",
+          "future"
+        ]
+      },
+      "surface_family": {
+        "type": "string",
+        "required": false,
+        "note": "未知值回退到 generic_surface"
+      },
+      "room_acoustics": {
+        "type": "string",
+        "required": false,
+        "note": "未知值回退到 small_room"
+      },
+      "intensity": {
+        "type": "float",
+        "required": false,
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      "position": {
+        "type": "vec3",
+        "required": false,
+        "unit": "meter",
+        "note": "环境信标可留空由系统随机"
+      },
+      "tags": {
+        "type": "string[]",
+        "required": false,
+        "note": "未知标签必须忽略，不报错"
+      },
+      "noise_level": {
+        "type": "float",
+        "required": false,
+        "min": 0.0,
+        "max": 1.0,
+        "note": "可由事件规则推导或实例覆盖"
+      },
+      "exposure_radius": {
+        "type": "float",
+        "required": false,
+        "unit": "meter",
+        "note": "与探测半径解耦，可独立调平衡"
+      },
+      "priority": {
+        "type": "int",
+        "required": false,
+        "default": 5,
+        "note": "并发预算不足时高优先级保留"
+      },
+      "detection_radius": {
+        "type": "float",
+        "unit": "meter",
+        "required": false
+      }
+    },
+    "fallback_chain": [
+      "event_exact",
+      "event_family_default",
+      "family_default",
+      "generic_default"
+    ],
+    "parameter_override_order": [
+      "global_default",
+      "room_acoustics_template",
+      "surface_family_override",
+      "event_instance_override"
+    ],
+    "noise_bus": {
+      "broadcast_on_every_sound": true,
+      "payload": [
+        "event_id",
+        "position",
+        "noise_level",
+        "exposure_radius",
+        "timestamp"
+      ],
+      "consumers": [
+        "audio_exposure_model",
+        "future_ai_hearing",
+        "future_echo_visualization"
+      ]
+    },
+    "randomness": {
+      "deterministic": true,
+      "seed_source": "seed + event_counter",
+      "jitter": {
+        "reflection_time_ratio": 0.08,
+        "reflection_gain_db": 2.0
+      }
+    },
+    "budget_defaults": {
+      "max_active_echo_instances": 12,
+      "max_early_reflection_taps_total": 48,
+      "max_concurrent_ambient_beacons": 2,
+      "culling": [
+        "distance",
+        "occlusion",
+        "priority"
+      ]
+    }
+  },
+  "surface_families": {
+    "concrete": {
+      "typical": [
+        "混凝土墙/地/顶"
+      ],
+      "hint": "硬、钝、中性中低频反射，地下空间底色",
+      "rt60_scale": 1.0,
+      "brightness": 0.45,
+      "footstep_variants": 8,
+      "fallback_sample": "sfx_concrete_footstep_v01_walk.wav"
+    },
+    "painted_metal": {
+      "typical": [
+        "磨损漆面钢板",
+        "滑门",
+        "货架",
+        "设备外壳",
+        "任务货箱"
+      ],
+      "hint": "较亮、带轻微薄板共振",
+      "rt60_scale": 1.05,
+      "brightness": 0.7,
+      "footstep_variants": 8,
+      "fallback_sample": "sfx_painted_metal_footstep_v01_walk.wav"
+    },
+    "grate": {
+      "typical": [
+        "金属格栅走道",
+        "排水盖板"
+      ],
+      "hint": "空洞、碎、高频点状反射与轻微咯吱",
+      "rt60_scale": 0.85,
+      "brightness": 0.85,
+      "footstep_variants": 8,
+      "fallback_sample": "sfx_grate_footstep_v01_walk.wav"
+    },
+    "wet": {
+      "typical": [
+        "潮湿地面",
+        "湿墙",
+        "雾区"
+      ],
+      "hint": "黏、中频略闷、高频湿亮带短拖尾",
+      "rt60_scale": 1.1,
+      "brightness": 0.55,
+      "footstep_variants": 8,
+      "fallback_sample": "sfx_wet_footstep_v01_walk.wav"
+    },
+    "water": {
+      "typical": [
+        "浅水洼",
+        "积水"
+      ],
+      "hint": "溅、滴、扩散快，环境反射被吸收",
+      "rt60_scale": 0.8,
+      "brightness": 0.75,
+      "footstep_variants": 8,
+      "fallback_sample": "sfx_water_footstep_v01_walk.wav"
+    },
+    "wood": {
+      "typical": [
+        "木质托盘",
+        "货箱"
+      ],
+      "hint": "温钝低沉、空心敲击感",
+      "rt60_scale": 0.9,
+      "brightness": 0.35,
+      "footstep_variants": 8,
+      "fallback_sample": "sfx_wood_footstep_v01_walk.wav"
+    },
+    "rubber": {
+      "typical": [
+        "防化服靴底",
+        "橡胶垫",
+        "密封条"
+      ],
+      "hint": "吸震、闷、几乎不产生高频反射",
+      "rt60_scale": 0.75,
+      "brightness": 0.2,
+      "footstep_variants": 8,
+      "fallback_sample": "sfx_rubber_footstep_v01_walk.wav"
+    },
+    "rust": {
+      "typical": [
+        "铁锈管",
+        "旧支架",
+        "油桶"
+      ],
+      "hint": "粗糙干涩、摩擦与不规则共振",
+      "rt60_scale": 0.95,
+      "brightness": 0.5,
+      "footstep_variants": 8,
+      "fallback_sample": "sfx_rust_footstep_v01_walk.wav"
+    },
+    "paper": {
+      "typical": [
+        "标签",
+        "纸质包装"
+      ],
+      "hint": "轻薄脆，仅极近距离可闻",
+      "rt60_scale": 0.65,
+      "brightness": 0.8,
+      "footstep_variants": 8,
+      "fallback_sample": "sfx_paper_footstep_v01_walk.wav"
+    },
+    "generic_surface": {
+      "typical": [
+        "未知材质回退"
+      ],
+      "hint": "中性干声 + 当前房间模板混响",
+      "rt60_scale": 1.0,
+      "brightness": 0.5,
+      "footstep_variants": 8,
+      "fallback_sample": "sfx_generic_surface_footstep_v01_walk.wav"
+    }
+  },
+  "room_acoustics": {
+    "small_room": {
+      "hint": "8×8 米标准仓储室",
+      "rt60_range": [
+        0.6,
+        1.0
+      ],
+      "early_taps": [
+        3,
+        6
+      ],
+      "early_window_ms": [
+        10,
+        90
+      ],
+      "tail_scale": 0.8,
+      "lowpass_hz": 6500,
+      "beacon_density": 0.5,
+      "rt60": 0.76,
+      "early_ms": [
+        11,
+        23,
+        32,
+        48
+      ],
+      "mid_ms": [
+        137,
+        186
+      ]
+    },
+    "corridor": {
+      "hint": "窄长通道、拐角与交叉口",
+      "rt60_range": [
+        0.5,
+        1.1
+      ],
+      "early_taps": [
+        4,
+        8
+      ],
+      "early_window_ms": [
+        15,
+        120
+      ],
+      "tail_scale": 0.7,
+      "lowpass_hz": 5500,
+      "beacon_density": 0.4,
+      "rt60": 0.64,
+      "early_ms": [
+        16,
+        41,
+        76,
+        116
+      ],
+      "mid_ms": [
+        190,
+        307
+      ]
+    },
+    "hall": {
+      "hint": "打通的大空间 / 高顶区域",
+      "rt60_range": [
+        1.4,
+        2.4
+      ],
+      "early_taps": [
+        2,
+        5
+      ],
+      "early_window_ms": [
+        25,
+        140
+      ],
+      "tail_scale": 1.5,
+      "lowpass_hz": 7500,
+      "beacon_density": 0.3,
+      "rt60": 2.18,
+      "early_ms": [
+        39,
+        91,
+        136
+      ],
+      "mid_ms": [
+        257,
+        389
+      ]
+    },
+    "damp_chamber": {
+      "hint": "潮湿 / 带雾房间",
+      "rt60_range": [
+        0.8,
+        1.5
+      ],
+      "early_taps": [
+        3,
+        5
+      ],
+      "early_window_ms": [
+        15,
+        100
+      ],
+      "tail_scale": 1.2,
+      "lowpass_hz": 4200,
+      "beacon_density": 1.2,
+      "rt60": 1.28,
+      "early_ms": [
+        19,
+        36,
+        59,
+        91
+      ],
+      "mid_ms": [
+        162,
+        242
+      ]
+    },
+    "depot": {
+      "hint": "交接控制室，监控台与设备嗡鸣",
+      "rt60_range": [
+        0.7,
+        1.2
+      ],
+      "early_taps": [
+        3,
+        5
+      ],
+      "early_window_ms": [
+        12,
+        95
+      ],
+      "tail_scale": 0.9,
+      "lowpass_hz": 6000,
+      "beacon_density": 0.4,
+      "rt60": 0.9,
+      "early_ms": [
+        13,
+        26,
+        53
+      ],
+      "mid_ms": [
+        129,
+        219
+      ]
+    },
+    "airlock": {
+      "hint": "窄气闸",
+      "rt60": 0.44,
+      "early_ms": [
+        8,
+        18,
+        31,
+        44
+      ],
+      "mid_ms": [
+        126
+      ],
+      "tail_scale": 0.56,
+      "lowpass_hz": 5300,
+      "beacon_density": 0.27
+    },
+    "cargo_bay": {
+      "hint": "高顶货舱",
+      "rt60": 1.72,
+      "early_ms": [
+        24,
+        63,
+        98
+      ],
+      "mid_ms": [
+        180,
+        336
+      ],
+      "tail_scale": 1.24,
+      "lowpass_hz": 6900,
+      "beacon_density": 0.58
+    }
+  },
+  "events": {
+    "footstep": {
+      "category": "movement",
+      "tier": "P0",
+      "default_surface": "concrete",
+      "intensity_by_tag": {
+        "crouch": 0.18,
+        "walk": 0.45,
+        "sprint": 0.85,
+        "carry": 0.6
+      },
+      "noise_level_by_tag": {
+        "crouch": 0.08,
+        "walk": 0.38,
+        "sprint": 0.8,
+        "carry": 0.52
+      },
+      "exposure_radius_by_tag": {
+        "crouch": 1.5,
+        "walk": 6.0,
+        "sprint": 14.0,
+        "carry": 8.0
+      },
+      "variants_per_family": 8,
+      "note": "核心辨识事件，按 surface_family 切换",
+      "variants": 8,
+      "samples": {
+        "concrete": {
+          "walk": [
+            "sfx_concrete_footstep_v01_walk.wav",
+            "sfx_concrete_footstep_v02_walk.wav",
+            "sfx_concrete_footstep_v03_walk.wav",
+            "sfx_concrete_footstep_v04_walk.wav",
+            "sfx_concrete_footstep_v05_walk.wav",
+            "sfx_concrete_footstep_v06_walk.wav",
+            "sfx_concrete_footstep_v07_walk.wav",
+            "sfx_concrete_footstep_v08_walk.wav"
+          ]
+        },
+        "painted_metal": {
+          "walk": [
+            "sfx_painted_metal_footstep_v01_walk.wav",
+            "sfx_painted_metal_footstep_v02_walk.wav",
+            "sfx_painted_metal_footstep_v03_walk.wav",
+            "sfx_painted_metal_footstep_v04_walk.wav",
+            "sfx_painted_metal_footstep_v05_walk.wav",
+            "sfx_painted_metal_footstep_v06_walk.wav",
+            "sfx_painted_metal_footstep_v07_walk.wav",
+            "sfx_painted_metal_footstep_v08_walk.wav"
+          ]
+        },
+        "grate": {
+          "walk": [
+            "sfx_grate_footstep_v01_walk.wav",
+            "sfx_grate_footstep_v02_walk.wav",
+            "sfx_grate_footstep_v03_walk.wav",
+            "sfx_grate_footstep_v04_walk.wav",
+            "sfx_grate_footstep_v05_walk.wav",
+            "sfx_grate_footstep_v06_walk.wav",
+            "sfx_grate_footstep_v07_walk.wav",
+            "sfx_grate_footstep_v08_walk.wav"
+          ]
+        },
+        "wet": {
+          "walk": [
+            "sfx_wet_footstep_v01_walk.wav",
+            "sfx_wet_footstep_v02_walk.wav",
+            "sfx_wet_footstep_v03_walk.wav",
+            "sfx_wet_footstep_v04_walk.wav",
+            "sfx_wet_footstep_v05_walk.wav",
+            "sfx_wet_footstep_v06_walk.wav",
+            "sfx_wet_footstep_v07_walk.wav",
+            "sfx_wet_footstep_v08_walk.wav"
+          ]
+        },
+        "water": {
+          "walk": [
+            "sfx_water_footstep_v01_walk.wav",
+            "sfx_water_footstep_v02_walk.wav",
+            "sfx_water_footstep_v03_walk.wav",
+            "sfx_water_footstep_v04_walk.wav",
+            "sfx_water_footstep_v05_walk.wav",
+            "sfx_water_footstep_v06_walk.wav",
+            "sfx_water_footstep_v07_walk.wav",
+            "sfx_water_footstep_v08_walk.wav"
+          ]
+        },
+        "wood": {
+          "walk": [
+            "sfx_wood_footstep_v01_walk.wav",
+            "sfx_wood_footstep_v02_walk.wav",
+            "sfx_wood_footstep_v03_walk.wav",
+            "sfx_wood_footstep_v04_walk.wav",
+            "sfx_wood_footstep_v05_walk.wav",
+            "sfx_wood_footstep_v06_walk.wav",
+            "sfx_wood_footstep_v07_walk.wav",
+            "sfx_wood_footstep_v08_walk.wav"
+          ]
+        },
+        "rubber": {
+          "walk": [
+            "sfx_rubber_footstep_v01_walk.wav",
+            "sfx_rubber_footstep_v02_walk.wav",
+            "sfx_rubber_footstep_v03_walk.wav",
+            "sfx_rubber_footstep_v04_walk.wav",
+            "sfx_rubber_footstep_v05_walk.wav",
+            "sfx_rubber_footstep_v06_walk.wav",
+            "sfx_rubber_footstep_v07_walk.wav",
+            "sfx_rubber_footstep_v08_walk.wav"
+          ]
+        },
+        "rust": {
+          "walk": [
+            "sfx_rust_footstep_v01_walk.wav",
+            "sfx_rust_footstep_v02_walk.wav",
+            "sfx_rust_footstep_v03_walk.wav",
+            "sfx_rust_footstep_v04_walk.wav",
+            "sfx_rust_footstep_v05_walk.wav",
+            "sfx_rust_footstep_v06_walk.wav",
+            "sfx_rust_footstep_v07_walk.wav",
+            "sfx_rust_footstep_v08_walk.wav"
+          ]
+        },
+        "paper": {
+          "walk": [
+            "sfx_paper_footstep_v01_walk.wav",
+            "sfx_paper_footstep_v02_walk.wav",
+            "sfx_paper_footstep_v03_walk.wav",
+            "sfx_paper_footstep_v04_walk.wav",
+            "sfx_paper_footstep_v05_walk.wav",
+            "sfx_paper_footstep_v06_walk.wav",
+            "sfx_paper_footstep_v07_walk.wav",
+            "sfx_paper_footstep_v08_walk.wav"
+          ]
+        },
+        "generic_surface": {
+          "walk": [
+            "sfx_generic_surface_footstep_v01_walk.wav",
+            "sfx_generic_surface_footstep_v02_walk.wav",
+            "sfx_generic_surface_footstep_v03_walk.wav",
+            "sfx_generic_surface_footstep_v04_walk.wav",
+            "sfx_generic_surface_footstep_v05_walk.wav",
+            "sfx_generic_surface_footstep_v06_walk.wav",
+            "sfx_generic_surface_footstep_v07_walk.wav",
+            "sfx_generic_surface_footstep_v08_walk.wav"
+          ]
+        }
+      },
+      "modes": [
+        "walk",
+        "crouch",
+        "sprint",
+        "carry"
+      ],
+      "priority": 5
+    },
+    "jump_land": {
+      "category": "movement",
+      "tier": "P0",
+      "default_surface": "concrete",
+      "intensity": 0.65,
+      "noise_level": 0.55,
+      "exposure_radius": 9.0,
+      "variants": 2,
+      "samples": {
+        "concrete": {
+          "default": [
+            "sfx_concrete_jump_land_v01_default.wav",
+            "sfx_concrete_jump_land_v02_default.wav"
+          ]
+        },
+        "painted_metal": {
+          "default": [
+            "sfx_painted_metal_jump_land_v01_default.wav",
+            "sfx_painted_metal_jump_land_v02_default.wav"
+          ]
+        },
+        "grate": {
+          "default": [
+            "sfx_grate_jump_land_v01_default.wav",
+            "sfx_grate_jump_land_v02_default.wav"
+          ]
+        },
+        "wet": {
+          "default": [
+            "sfx_wet_jump_land_v01_default.wav",
+            "sfx_wet_jump_land_v02_default.wav"
+          ]
+        },
+        "water": {
+          "default": [
+            "sfx_water_jump_land_v01_default.wav",
+            "sfx_water_jump_land_v02_default.wav"
+          ]
+        },
+        "wood": {
+          "default": [
+            "sfx_wood_jump_land_v01_default.wav",
+            "sfx_wood_jump_land_v02_default.wav"
+          ]
+        },
+        "rubber": {
+          "default": [
+            "sfx_rubber_jump_land_v01_default.wav",
+            "sfx_rubber_jump_land_v02_default.wav"
+          ]
+        },
+        "rust": {
+          "default": [
+            "sfx_rust_jump_land_v01_default.wav",
+            "sfx_rust_jump_land_v02_default.wav"
+          ]
+        },
+        "paper": {
+          "default": [
+            "sfx_paper_jump_land_v01_default.wav",
+            "sfx_paper_jump_land_v02_default.wav"
+          ]
+        },
+        "generic_surface": {
+          "default": [
+            "sfx_generic_surface_jump_land_v01_default.wav",
+            "sfx_generic_surface_jump_land_v02_default.wav"
+          ]
+        }
+      },
+      "modes": [
+        "default"
+      ],
+      "priority": 5
+    },
+    "push_object": {
+      "category": "movement",
+      "tier": "P0",
+      "default_surface": "rust",
+      "intensity": 0.5,
+      "noise_level": 0.5,
+      "exposure_radius": 8.0,
+      "loop": true,
+      "tags": [
+        "friction",
+        "roll"
+      ],
+      "variants": 1,
+      "samples": {
+        "rust": {
+          "friction": [
+            "sfx_rust_push_object_v01_friction.wav"
+          ],
+          "roll": [
+            "sfx_rust_push_object_v01_roll.wav"
+          ]
+        },
+        "wood": {
+          "friction": [
+            "sfx_wood_push_object_v01_friction.wav"
+          ],
+          "roll": [
+            "sfx_wood_push_object_v01_roll.wav"
+          ]
+        },
+        "painted_metal": {
+          "friction": [
+            "sfx_painted_metal_push_object_v01_friction.wav"
+          ],
+          "roll": [
+            "sfx_painted_metal_push_object_v01_roll.wav"
+          ]
+        }
+      },
+      "modes": [
+        "friction",
+        "roll"
+      ],
+      "priority": 5
+    },
+    "probe_ping": {
+      "category": "probe",
+      "tier": "P0",
+      "default_surface": "generic_surface",
+      "intensity_by_tier": {
+        "light": 0.35,
+        "medium": 0.65,
+        "strong": 1.0
+      },
+      "noise_level_by_tier": {
+        "light": 0.25,
+        "medium": 0.6,
+        "strong": 1.0
+      },
+      "exposure_radius_by_tier": {
+        "light": 4.0,
+        "medium": 11.0,
+        "strong": 24.0
+      },
+      "echo_tail_scale_by_tier": {
+        "light": 0.5,
+        "medium": 1.0,
+        "strong": 1.6
+      },
+      "variants": 4,
+      "note": "主动发声，回声最丰富；探测半径与暴露半径可独立调整",
+      "detection_radius_by_tier": {
+        "light": 5,
+        "medium": 12,
+        "strong": 20
+      },
+      "samples": {
+        "generic_surface": {
+          "medium": [
+            "sfx_generic_surface_probe_ping_v01_medium.wav",
+            "sfx_generic_surface_probe_ping_v02_medium.wav",
+            "sfx_generic_surface_probe_ping_v03_medium.wav",
+            "sfx_generic_surface_probe_ping_v04_medium.wav"
+          ],
+          "light": [
+            "sfx_generic_surface_probe_ping_v01_light.wav",
+            "sfx_generic_surface_probe_ping_v02_light.wav",
+            "sfx_generic_surface_probe_ping_v03_light.wav",
+            "sfx_generic_surface_probe_ping_v04_light.wav"
+          ],
+          "strong": [
+            "sfx_generic_surface_probe_ping_v01_strong.wav",
+            "sfx_generic_surface_probe_ping_v02_strong.wav",
+            "sfx_generic_surface_probe_ping_v03_strong.wav",
+            "sfx_generic_surface_probe_ping_v04_strong.wav"
+          ]
+        }
+      },
+      "modes": [
+        "medium",
+        "light",
+        "strong"
+      ],
+      "priority": 9
+    },
+    "light_switch": {
+      "category": "probe",
+      "tier": "P1",
+      "intensity": 0.85,
+      "noise_level": 0.85,
+      "exposure_radius": 18.0,
+      "tags": [
+        "facility_on",
+        "facility_off"
+      ],
+      "variants": 2,
+      "note": "总闸继电器 + 全空间大回声 + 供电嗡鸣状态切换",
+      "default_surface": "generic_surface",
+      "samples": {
+        "generic_surface": {
+          "facility_on": [
+            "sfx_generic_surface_light_switch_v01_facility_on.wav",
+            "sfx_generic_surface_light_switch_v02_facility_on.wav"
+          ],
+          "facility_off": [
+            "sfx_generic_surface_light_switch_v01_facility_off.wav",
+            "sfx_generic_surface_light_switch_v02_facility_off.wav"
+          ]
+        }
+      },
+      "modes": [
+        "facility_on",
+        "facility_off"
+      ],
+      "priority": 9
+    },
+    "door_slide": {
+      "category": "interaction",
+      "tier": "P0",
+      "default_surface": "painted_metal",
+      "intensity": 0.6,
+      "noise_level": 0.58,
+      "exposure_radius": 10.0,
+      "tags": [
+        "open",
+        "close"
+      ],
+      "variants": 2,
+      "note": "改变相邻房间声学耦合",
+      "samples": {
+        "painted_metal": {
+          "open": [
+            "sfx_painted_metal_door_slide_v01_open.wav",
+            "sfx_painted_metal_door_slide_v02_open.wav"
+          ],
+          "close": [
+            "sfx_painted_metal_door_slide_v01_close.wav",
+            "sfx_painted_metal_door_slide_v02_close.wav"
+          ]
+        },
+        "rust": {
+          "open": [
+            "sfx_rust_door_slide_v01_open.wav",
+            "sfx_rust_door_slide_v02_open.wav"
+          ],
+          "close": [
+            "sfx_rust_door_slide_v01_close.wav",
+            "sfx_rust_door_slide_v02_close.wav"
+          ]
+        }
+      },
+      "modes": [
+        "open",
+        "close"
+      ],
+      "priority": 5
+    },
+    "container_search": {
+      "category": "interaction",
+      "tier": "P1",
+      "default_surface": "painted_metal",
+      "intensity": 0.4,
+      "noise_level": 0.35,
+      "exposure_radius": 5.0,
+      "variants": 2,
+      "samples": {
+        "painted_metal": {
+          "default": [
+            "sfx_painted_metal_container_search_v01_default.wav",
+            "sfx_painted_metal_container_search_v02_default.wav"
+          ]
+        },
+        "wood": {
+          "default": [
+            "sfx_wood_container_search_v01_default.wav",
+            "sfx_wood_container_search_v02_default.wav"
+          ]
+        },
+        "rust": {
+          "default": [
+            "sfx_rust_container_search_v01_default.wav",
+            "sfx_rust_container_search_v02_default.wav"
+          ]
+        },
+        "paper": {
+          "default": [
+            "sfx_paper_container_search_v01_default.wav",
+            "sfx_paper_container_search_v02_default.wav"
+          ]
+        }
+      },
+      "modes": [
+        "default"
+      ],
+      "priority": 5
+    },
+    "item_pickup": {
+      "category": "interaction",
+      "tier": "P0",
+      "default_surface": "painted_metal",
+      "intensity": 0.4,
+      "noise_level": 0.3,
+      "exposure_radius": 4.0,
+      "variants": 2,
+      "samples": {
+        "painted_metal": {
+          "default": [
+            "sfx_painted_metal_item_pickup_v01_default.wav",
+            "sfx_painted_metal_item_pickup_v02_default.wav"
+          ]
+        }
+      },
+      "modes": [
+        "default"
+      ],
+      "priority": 5
+    },
+    "item_drop": {
+      "category": "interaction",
+      "tier": "P0",
+      "default_surface": "painted_metal",
+      "intensity": 0.6,
+      "noise_level": 0.55,
+      "exposure_radius": 9.0,
+      "variants": 2,
+      "samples": {
+        "painted_metal": {
+          "default": [
+            "sfx_painted_metal_item_drop_v01_default.wav",
+            "sfx_painted_metal_item_drop_v02_default.wav"
+          ]
+        }
+      },
+      "modes": [
+        "default"
+      ],
+      "priority": 5
+    },
+    "item_deliver": {
+      "category": "interaction",
+      "tier": "P0",
+      "default_surface": "painted_metal",
+      "intensity": 0.5,
+      "noise_level": 0.45,
+      "exposure_radius": 7.0,
+      "note": "克制确认感，不做胜利音乐",
+      "variants": 2,
+      "samples": {
+        "painted_metal": {
+          "default": [
+            "sfx_painted_metal_item_deliver_v01_default.wav",
+            "sfx_painted_metal_item_deliver_v02_default.wav"
+          ]
+        }
+      },
+      "modes": [
+        "default"
+      ],
+      "priority": 5
+    },
+    "console_enter": {
+      "category": "interaction",
+      "tier": "P1",
+      "intensity": 0.35,
+      "noise_level": 0.25,
+      "exposure_radius": 3.0,
+      "default_surface": "generic_surface",
+      "variants": 2,
+      "samples": {
+        "generic_surface": {
+          "default": [
+            "sfx_generic_surface_console_enter_v01_default.wav",
+            "sfx_generic_surface_console_enter_v02_default.wav"
+          ]
+        }
+      },
+      "modes": [
+        "default"
+      ],
+      "priority": 5
+    },
+    "console_exit": {
+      "category": "interaction",
+      "tier": "P1",
+      "intensity": 0.35,
+      "noise_level": 0.25,
+      "exposure_radius": 3.0,
+      "default_surface": "generic_surface",
+      "variants": 2,
+      "samples": {
+        "generic_surface": {
+          "default": [
+            "sfx_generic_surface_console_exit_v01_default.wav",
+            "sfx_generic_surface_console_exit_v02_default.wav"
+          ]
+        }
+      },
+      "modes": [
+        "default"
+      ],
+      "priority": 5
+    },
+    "camera_switch": {
+      "category": "interaction",
+      "tier": "P1",
+      "intensity": 0.3,
+      "noise_level": 0.2,
+      "exposure_radius": 2.0,
+      "default_surface": "generic_surface",
+      "variants": 2,
+      "samples": {
+        "generic_surface": {
+          "default": [
+            "sfx_generic_surface_camera_switch_v01_default.wav",
+            "sfx_generic_surface_camera_switch_v02_default.wav"
+          ]
+        }
+      },
+      "modes": [
+        "default"
+      ],
+      "priority": 5
+    },
+    "fall_down": {
+      "category": "state",
+      "tier": "P1",
+      "default_surface": "rubber",
+      "intensity": 0.95,
+      "noise_level": 0.95,
+      "exposure_radius": 20.0,
+      "tags": [
+        "ragdoll"
+      ],
+      "variants": 2,
+      "samples": {
+        "rubber": {
+          "default": [
+            "sfx_rubber_fall_down_v01_default.wav",
+            "sfx_rubber_fall_down_v02_default.wav"
+          ]
+        }
+      },
+      "modes": [
+        "default"
+      ],
+      "priority": 5
+    },
+    "recover": {
+      "category": "state",
+      "tier": "P1",
+      "default_surface": "rubber",
+      "intensity": 0.55,
+      "noise_level": 0.5,
+      "exposure_radius": 8.0,
+      "variants": 2,
+      "samples": {
+        "rubber": {
+          "default": [
+            "sfx_rubber_recover_v01_default.wav",
+            "sfx_rubber_recover_v02_default.wav"
+          ]
+        }
+      },
+      "modes": [
+        "default"
+      ],
+      "priority": 5
+    },
+    "blackout_ambience": {
+      "category": "ambience",
+      "tier": "P1",
+      "loop": true,
+      "noise_level": 0.0,
+      "exposure_radius": 0.0,
+      "note": "极低电平氛围床，非节奏化",
+      "default_surface": "generic_surface",
+      "variants": 1,
+      "samples": {
+        "generic_surface": {
+          "default": [
+            "sfx_generic_surface_blackout_ambience_v01_default.wav"
+          ]
+        }
+      },
+      "modes": [
+        "default"
+      ],
+      "priority": 2
+    },
+    "facility_ambience": {
+      "category": "ambience",
+      "tier": "P1",
+      "loop": true,
+      "noise_level": 0.0,
+      "exposure_radius": 0.0,
+      "default_surface": "generic_surface",
+      "variants": 1,
+      "samples": {
+        "generic_surface": {
+          "default": [
+            "sfx_generic_surface_facility_ambience_v01_default.wav"
+          ]
+        }
+      },
+      "modes": [
+        "default"
+      ],
+      "priority": 2
+    },
+    "water_drip": {
+      "category": "ambience",
+      "tier": "P1",
+      "default_surface": "water",
+      "intensity": 0.25,
+      "noise_level": 0.12,
+      "exposure_radius": 2.0,
+      "position": "random_in_damp_room",
+      "variants": 4,
+      "samples": {
+        "water": {
+          "default": [
+            "sfx_water_water_drip_v01_default.wav",
+            "sfx_water_water_drip_v02_default.wav",
+            "sfx_water_water_drip_v03_default.wav",
+            "sfx_water_water_drip_v04_default.wav"
+          ]
+        }
+      },
+      "modes": [
+        "default"
+      ],
+      "priority": 2
+    },
+    "vent_hum": {
+      "category": "ambience",
+      "tier": "P1",
+      "loop": false,
+      "intensity": 0.2,
+      "noise_level": 0.05,
+      "exposure_radius": 1.0,
+      "default_surface": "generic_surface",
+      "variants": 2,
+      "samples": {
+        "generic_surface": {
+          "default": [
+            "sfx_generic_surface_vent_hum_v01_default.wav",
+            "sfx_generic_surface_vent_hum_v02_default.wav"
+          ]
+        }
+      },
+      "modes": [
+        "default"
+      ],
+      "priority": 2
+    },
+    "metal_creak": {
+      "category": "ambience",
+      "tier": "P1",
+      "default_surface": "rust",
+      "intensity": 0.35,
+      "noise_level": 0.2,
+      "exposure_radius": 4.0,
+      "variants": 2,
+      "samples": {
+        "rust": {
+          "default": [
+            "sfx_rust_metal_creak_v01_default.wav",
+            "sfx_rust_metal_creak_v02_default.wav"
+          ]
+        }
+      },
+      "modes": [
+        "default"
+      ],
+      "priority": 2
+    },
+    "pipe_knock": {
+      "category": "ambience",
+      "tier": "P1",
+      "default_surface": "rust",
+      "intensity": 0.4,
+      "noise_level": 0.28,
+      "exposure_radius": 6.0,
+      "variants": 2,
+      "samples": {
+        "rust": {
+          "default": [
+            "sfx_rust_pipe_knock_v01_default.wav",
+            "sfx_rust_pipe_knock_v02_default.wav"
+          ]
+        }
+      },
+      "modes": [
+        "default"
+      ],
+      "priority": 2
+    },
+    "distant_thud": {
+      "category": "ambience",
+      "tier": "P1",
+      "intensity": 0.5,
+      "noise_level": 0.3,
+      "exposure_radius": 8.0,
+      "note": "远处低信息量闷响，带长尾，不给方位",
+      "default_surface": "generic_surface",
+      "variants": 2,
+      "samples": {
+        "generic_surface": {
+          "default": [
+            "sfx_generic_surface_distant_thud_v01_default.wav",
+            "sfx_generic_surface_distant_thud_v02_default.wav"
+          ]
+        }
+      },
+      "modes": [
+        "default"
+      ],
+      "priority": 2
+    },
+    "electric_buzz": {
+      "category": "ambience",
+      "tier": "P1",
+      "intensity": 0.2,
+      "noise_level": 0.05,
+      "exposure_radius": 1.0,
+      "default_surface": "generic_surface",
+      "variants": 2,
+      "samples": {
+        "generic_surface": {
+          "default": [
+            "sfx_generic_surface_electric_buzz_v01_default.wav",
+            "sfx_generic_surface_electric_buzz_v02_default.wav"
+          ]
+        }
+      },
+      "modes": [
+        "default"
+      ],
+      "priority": 2
+    },
+    "throw_object": {
+      "category": "future",
+      "tier": "P2",
+      "default_surface": "concrete",
+      "note": "预留：投石问路 / 声东击西"
+    },
+    "impact_sound": {
+      "category": "future",
+      "tier": "P2",
+      "default_surface": "concrete"
+    },
+    "threat_footstep": {
+      "category": "future",
+      "tier": "P2",
+      "fallback_to": "footstep",
+      "note": "预留：威胁实体足音，复用材质声学染色"
+    },
+    "threat_vocal": {
+      "category": "future",
+      "tier": "P2",
+      "note": "预留：仅在足够近或主动探测到时可闻"
+    },
+    "alarm": {
+      "category": "future",
+      "tier": "P2"
+    },
+    "coop_voice": {
+      "category": "future",
+      "tier": "P2",
+      "note": "预留：多人联机空间语音"
+    },
+    "flashlight": {
+      "category": "interaction",
+      "tier": "P1",
+      "intensity": 0.22,
+      "noise_level": 0.1,
+      "exposure_radius": 1.7,
+      "default_surface": "generic_surface",
+      "variants": 2,
+      "samples": {
+        "generic_surface": {
+          "default": [
+            "sfx_generic_surface_flashlight_v01_default.wav",
+            "sfx_generic_surface_flashlight_v02_default.wav"
+          ]
+        }
+      },
+      "modes": [
+        "default"
+      ],
+      "priority": 5
+    },
+    "hull_flex": {
+      "category": "ambience",
+      "tier": "P1",
+      "intensity": 0.35,
+      "noise_level": 0.0,
+      "exposure_radius": 0.0,
+      "loop": false,
+      "default_surface": "generic_surface",
+      "variants": 2,
+      "samples": {
+        "generic_surface": {
+          "default": [
+            "sfx_generic_surface_hull_flex_v01_default.wav",
+            "sfx_generic_surface_hull_flex_v02_default.wav"
+          ]
+        }
+      },
+      "modes": [
+        "default"
+      ],
+      "priority": 2
+    },
+    "valve_release": {
+      "category": "ambience",
+      "tier": "P1",
+      "intensity": 0.35,
+      "noise_level": 0.0,
+      "exposure_radius": 0.0,
+      "loop": false,
+      "default_surface": "generic_surface",
+      "variants": 2,
+      "samples": {
+        "generic_surface": {
+          "default": [
+            "sfx_generic_surface_valve_release_v01_default.wav",
+            "sfx_generic_surface_valve_release_v02_default.wav"
+          ]
+        }
+      },
+      "modes": [
+        "default"
+      ],
+      "priority": 2
+    },
+    "bolt_settle": {
+      "category": "ambience",
+      "tier": "P1",
+      "intensity": 0.35,
+      "noise_level": 0.0,
+      "exposure_radius": 0.0,
+      "loop": false,
+      "default_surface": "generic_surface",
+      "variants": 2,
+      "samples": {
+        "generic_surface": {
+          "default": [
+            "sfx_generic_surface_bolt_settle_v01_default.wav",
+            "sfx_generic_surface_bolt_settle_v02_default.wav"
+          ]
+        }
+      },
+      "modes": [
+        "default"
+      ],
+      "priority": 2
+    },
+    "ice_shed": {
+      "category": "ambience",
+      "tier": "P1",
+      "intensity": 0.35,
+      "noise_level": 0.0,
+      "exposure_radius": 0.0,
+      "loop": false,
+      "default_surface": "generic_surface",
+      "variants": 2,
+      "samples": {
+        "generic_surface": {
+          "default": [
+            "sfx_generic_surface_ice_shed_v01_default.wav",
+            "sfx_generic_surface_ice_shed_v02_default.wav"
+          ]
+        }
+      },
+      "modes": [
+        "default"
+      ],
+      "priority": 2
+    },
+    "suit_fold": {
+      "category": "interaction",
+      "tier": "P1",
+      "intensity": 0.35,
+      "noise_level": 0.0,
+      "exposure_radius": 0.0,
+      "loop": false,
+      "default_surface": "generic_surface",
+      "variants": 2,
+      "samples": {
+        "generic_surface": {
+          "default": [
+            "sfx_generic_surface_suit_fold_v01_default.wav",
+            "sfx_generic_surface_suit_fold_v02_default.wav"
+          ]
+        }
+      },
+      "modes": [
+        "default"
+      ],
+      "priority": 5
+    },
+    "clip_tick": {
+      "category": "interaction",
+      "tier": "P1",
+      "intensity": 0.35,
+      "noise_level": 0.0,
+      "exposure_radius": 0.0,
+      "loop": false,
+      "default_surface": "generic_surface",
+      "variants": 2,
+      "samples": {
+        "generic_surface": {
+          "default": [
+            "sfx_generic_surface_clip_tick_v01_default.wav",
+            "sfx_generic_surface_clip_tick_v02_default.wav"
+          ]
+        }
+      },
+      "modes": [
+        "default"
+      ],
+      "priority": 5
+    },
+    "seal_air": {
+      "category": "interaction",
+      "tier": "P1",
+      "intensity": 0.35,
+      "noise_level": 0.0,
+      "exposure_radius": 0.0,
+      "loop": false,
+      "default_surface": "generic_surface",
+      "variants": 2,
+      "samples": {
+        "generic_surface": {
+          "default": [
+            "sfx_generic_surface_seal_air_v01_default.wav",
+            "sfx_generic_surface_seal_air_v02_default.wav"
+          ]
+        }
+      },
+      "modes": [
+        "default"
+      ],
+      "priority": 5
+    },
+    "plate_tail": {
+      "category": "interaction",
+      "tier": "P1",
+      "intensity": 0.35,
+      "noise_level": 0.0,
+      "exposure_radius": 0.0,
+      "loop": false,
+      "default_surface": "generic_surface",
+      "variants": 2,
+      "samples": {
+        "generic_surface": {
+          "default": [
+            "sfx_generic_surface_plate_tail_v01_default.wav",
+            "sfx_generic_surface_plate_tail_v02_default.wav"
+          ]
+        }
+      },
+      "modes": [
+        "default"
+      ],
+      "priority": 5
+    },
+    "airflow_ambience": {
+      "category": "ambience",
+      "tier": "P1",
+      "intensity": 0.35,
+      "noise_level": 0.0,
+      "exposure_radius": 0.0,
+      "loop": true,
+      "default_surface": "generic_surface",
+      "variants": 1,
+      "samples": {
+        "generic_surface": {
+          "default": [
+            "sfx_generic_surface_airflow_ambience_v01_default.wav"
+          ]
+        }
+      },
+      "modes": [
+        "default"
+      ],
+      "priority": 2
+    }
+  },
+  "echo_recipes_reference": {
+    "note": "仅作起点，承接方可自由替换；所有值可在实例中覆盖",
+    "layers": [
+      {
+        "name": "dry",
+        "window_ms": [
+          0,
+          150
+        ],
+        "count": 1,
+        "role": "事件类型、材质、力度、距离"
+      },
+      {
+        "name": "early_reflections",
+        "window_ms": [
+          10,
+          120
+        ],
+        "count": [
+          3,
+          8
+        ],
+        "role": "近墙方位、通道宽窄、门洞状态",
+        "spatialized": true
+      },
+      {
+        "name": "mid_reflections",
+        "window_ms": [
+          120,
+          400
+        ],
+        "count": [
+          2,
+          4
+        ],
+        "role": "相邻房间耦合、拐角、纵深"
+      },
+      {
+        "name": "late_tail",
+        "window_ms": [
+          300,
+          1800
+        ],
+        "count": 1,
+        "role": "体积、湿润/金属感、未知感",
+        "decorrelated_stereo": true
+      }
+    ],
+    "examples": {
+      "crouch_step": {
+        "dry_db": -18,
+        "early_taps": 2,
+        "tail_scale": 0.15
+      },
+      "walk_step": {
+        "dry_db": -10,
+        "early_taps": 4,
+        "tail_scale": 0.6
+      },
+      "strong_probe": {
+        "dry_db": -3,
+        "early_taps": 8,
+        "tail_scale": 1.6,
+        "exposure_radius": 24.0
+      },
+      "door_slide": {
+        "note": "开门后逐步增加相邻空间反射抽头并延长尾音"
+      }
+    }
+  },
+  "delivery": {
+    "format": "48 kHz / 16-24 bit WAV mono dry (可选 OGG)",
+    "peak_dbfs": -6.0,
+    "true_peak_dbtp": -1.0,
+    "dry_reverb_max_ms": 40,
+    "naming": "sfx_{surface_family}_{event_id}_{variant}_{tier}.wav",
+    "required_outputs": [
+      "样本包",
+      "填充后的 audio_contract.json",
+      "房间与材质参数表",
+      "可选参考实现或伪代码",
+      "样本清单与许可说明"
+    ],
+    "explicitly_out_of_scope": [
+      "背景音乐",
+      "连续配乐",
+      "Jump Scare 尖叫",
+      "语音旁白",
+      "按房间编号/种子硬编码",
+      "写死玩法触发逻辑"
+    ]
+  },
+  "defaults": {
+    "rt60": 0.8,
+    "early_ms": [
+      14,
+      27,
+      49,
+      75
+    ],
+    "mid_ms": [
+      154,
+      262
+    ],
+    "brightness": 0.5,
+    "lowpass_hz": 6500,
+    "tail_scale": 1,
+    "rt60_scale": 1,
+    "occlusion": 0,
+    "openness": 0,
+    "wall_bias": 0
+  },
+  "soundscape": {
+    "interval": [
+      8,
+      21
+    ],
+    "rare_chance": 0.115,
+    "rare_cooldown": 68,
+    "rare": [
+      "hull_flex",
+      "valve_release",
+      "bolt_settle",
+      "ice_shed"
+    ],
+    "common": [
+      "vent_hum",
+      "metal_creak",
+      "pipe_knock",
+      "distant_thud"
+    ],
+    "powered": [
+      "electric_buzz"
+    ],
+    "by_room": {
+      "damp_chamber": [
+        "water_drip",
+        "water_drip",
+        "water_drip",
+        "water_drip"
+      ],
+      "depot": [
+        "vent_hum"
+      ],
+      "cargo_bay": [
+        "pipe_knock"
+      ],
+      "airlock": [
+        "vent_hum"
+      ]
+    }
+  },
+  "details": {
+    "footstep": [
+      [
+        "suit_fold",
+        0.35,
+        -11,
+        0.026
+      ],
+      [
+        "clip_tick",
+        0.095,
+        -16,
+        0.135
+      ]
+    ],
+    "jump_land": [
+      [
+        "suit_fold",
+        1,
+        -8,
+        0.029
+      ],
+      [
+        "clip_tick",
+        0.53,
+        -13,
+        0.164
+      ]
+    ],
+    "door_slide": [
+      [
+        "seal_air",
+        0.93,
+        -10,
+        0.089
+      ],
+      [
+        "clip_tick",
+        0.38,
+        -10,
+        1.27
+      ]
+    ],
+    "probe_ping": [
+      [
+        "plate_tail",
+        0.62,
+        -14,
+        0.095
+      ]
+    ],
+    "item_pickup": [
+      [
+        "suit_fold",
+        0.84,
+        -9,
+        0.01
+      ]
+    ],
+    "item_drop": [
+      [
+        "plate_tail",
+        0.49,
+        -13,
+        0.065
+      ]
+    ],
+    "recover": [
+      [
+        "clip_tick",
+        0.65,
+        -13,
+        0.46
+      ]
+    ],
+    "container_search": [
+      [
+        "suit_fold",
+        0.73,
+        -14,
+        0.05
+      ]
+    ]
+  }
+}
